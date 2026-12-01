@@ -17,9 +17,9 @@ export function SubmitButton({
     <motion.button
       type="submit"
       disabled={pending}
-      whileHover={pending ? undefined : { y: -2 }}
-      whileTap={pending ? undefined : { scale: 0.98 }}
-      className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-blue-500 to-violet-600 py-3 text-sm font-semibold text-white shadow-lg shadow-violet-500/20 transition-opacity focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-300 disabled:cursor-not-allowed disabled:opacity-60"
+      whileTap={pending ? undefined : { scale: 0.97 }}
+      transition={{ duration: 0.14, ease: [0.23, 1, 0.32, 1] }}
+      className="flex w-full items-center justify-center gap-2 rounded-md bg-accent py-3 text-sm font-semibold text-accent-fg transition-colors duration-200 hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-60"
     >
       {pending && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
       {pending ? pendingLabel : children}

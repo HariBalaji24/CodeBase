@@ -7,6 +7,7 @@ import { EmailField, PasswordField } from "@/components/auth/Field";
 import { FormAlert } from "@/components/auth/FormAlert";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { PasswordChecklist } from "@/components/auth/PasswordChecklist";
+import { OAuthButtons } from "@/components/auth/OAuthButtons";
 import { SubmitButton } from "@/components/auth/SubmitButton";
 import { AUTH_ROUTES } from "@/lib/auth/routes";
 import { registerSchema } from "@/lib/auth/schemas";
@@ -62,7 +63,7 @@ export function SignupForm({
           Already have an account?{" "}
           <Link
             href={`${AUTH_ROUTES.login}?callbackUrl=${encodeURIComponent(callbackUrl)}`}
-            className="font-medium text-violet-400 transition-colors hover:text-violet-300"
+            className="font-medium text-accent-text underline underline-offset-4 decoration-line-strong transition-colors hover:decoration-accent-text"
           >
             Sign in
           </Link>
@@ -70,6 +71,8 @@ export function SignupForm({
       }
     >
       <FormAlert tone="error">{error}</FormAlert>
+
+      <OAuthButtons callbackUrl={callbackUrl} />
 
       <form onSubmit={onSubmit} className="space-y-4">
         <EmailField label="Email" name="email" required placeholder="you@example.com" disabled={pending} />
@@ -101,7 +104,7 @@ export function SignupForm({
             disabled={pending}
           />
           {mismatch && (
-            <p role="alert" className="mt-1.5 text-xs text-red-400">
+            <p role="alert" className="mt-1.5 text-xs text-err">
               Passwords do not match.
             </p>
           )}

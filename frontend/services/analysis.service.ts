@@ -47,15 +47,6 @@ export class ApiError extends Error {
 
 const backendUrl = () => {
   const url = process.env.NEXT_PUBLIC_BACKEND_URL;
-  if (!url) {
-    // NEXT_PUBLIC_* vars are baked in at build time - if this fires, the
-    // deploy host's build didn't have NEXT_PUBLIC_BACKEND_URL set. Add it
-    // in the host's project settings and redeploy (env changes alone don't
-    // update an already-built deployment).
-    throw new Error(
-      "NEXT_PUBLIC_BACKEND_URL is not set. Add it in your deploy host's environment variables and redeploy.",
-    );
-  }
   return url;
 };
 
@@ -102,6 +93,20 @@ export async function getAnalysisStatus(jobId: string): Promise<AnalysisStatus> 
   }
 }
 
+// Cancels an analysis that has not finished. "removed": the job had not started and is gone.
+// "stopping": a worker is running it and stops at its next step; the job then reports failed.
+export async function cancelAnalysis(jobId: string): Promise<"removed" | "stopping"> {
+  try {
+    const response = await axios.delete(`${backendUrl()}/analyze/${encodeURIComponent(jobId)}`, {
+      timeout: 15_000,
+      headers: await authHeaders(),
+    });
+    return response.data.data.outcome;
+  } catch (error) {
+    throw toError(error);
+  }
+}
+
 export type SearchHit = {
   id: string;
   path: string;
@@ -112,13 +117,13 @@ export type SearchHit = {
 };
 
 export type RetrievalMetrics = {
-  // Computed from retrieval alone (similarity-score threshold), always present.
-  precision: number;
-  recall: number;
-  f1: number;
-  mrr: number;
-  // Require a generated answer to judge against; null when GROQ_API_KEY isn't
-  // configured on the backend (llmAvailable will be false in that case).
+  // Every metric comes from the LLM judge (precision / MRR from its verdict on each
+  // retrieved excerpt), so all are null when GROQ_API_KEY isn't configured on the
+  // backend (llmAvailable is false) or the judge request failed.
+  precision: number | null;
+  recall: number | null;
+  f1: number | null;
+  mrr: number | null;
   contextPrecision: number | null;
   contextRecall: number | null;
   answerRelevance: number | null;
@@ -141,12 +146,14 @@ export async function searchRepository(
   owner: string,
   repo: string,
   query: string,
-  topK = 5,
+  // Omitted by default so the backend's adaptive topK (bigger for multi-step / cross-file
+  // questions) decides — a fixed client-side default silently overrode that on every search.
+  topK?: number,
 ): Promise<SearchResponse> {
   try {
     const response = await axios.post(
       `${backendUrl()}/analyze/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/search`,
-      { query, topK },
+      { query, ...(topK ? { topK } : {}) },
       { timeout: 60_000, headers: await authHeaders() }, // the first search may load the embedding model
     );
     return response.data.data;
@@ -198,6 +205,134 @@ export async function getRepositoryStats(owner: string, repo: string): Promise<R
       { timeout: 60_000, headers: await authHeaders() },
     );
     return response.data.data;
+  } catch (error) {
+    throw toError(error);
+  }
+}
+
+export async function listRepositoryChunks(
+  owner: string,
+  repo: string,
+  limit = 100,
+  offset = 0,
+): Promise<{ total: number; chunks: { path: string; startLine: number; endLine: number; scope: string | null; chunkType: string | null; symbols: string[]; parentSymbol: string | null; language: string | null; content?: string }[] } | null> {
+  try {
+    const response = await axios.get(
+      `${backendUrl()}/repositories/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/chunks`,
+      {
+        params: { limit, offset, content: "false" },
+        timeout: 30_000,
+        headers: await authHeaders(),
+      },
+    );
+    return response.data.data;
+  } catch (error) {
+    throw toError(error);
+  }
+}
+
+export type AgentStep = {
+  step: number;
+  tool: string;
+  args: Record<string, unknown>;
+  summary: string;
+  excerpts: number[];
+  ok: boolean;
+  ms: number;
+};
+
+export type AgentResponse = {
+  hits: SearchHit[];
+  answer: string | null;
+  llmError: string | null;
+  steps: AgentStep[];
+  stopReason: string;
+  timingsMs: { investigation: number; answer: number; total: number };
+};
+
+// The tool-calling agent: investigates with searchCode / readFile / findSymbol / findReferences /
+// getDependencies / getFileTree, then answers from what it found. Slower than a plain search.
+export async function askAgent(owner: string, repo: string, query: string): Promise<AgentResponse> {
+  try {
+    const response = await axios.post(
+      `${backendUrl()}/analyze/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/agent`,
+      { query },
+      { timeout: 180_000, headers: await authHeaders() },
+    );
+    return response.data.data;
+  } catch (error) {
+    throw toError(error);
+  }
+}
+
+export type DependencyInfo = {
+  file: string;
+  imports: string[];
+  importedBy: string[];
+  external: string[];
+  impacted: { file: string; distance: number; via: string }[];
+  impactedTotal: number;
+};
+
+// Import graph of one file: what it imports, who imports it, and what a change would reach.
+export async function getDependencies(owner: string, repo: string, path: string, maxImpacted?: number): Promise<DependencyInfo> {
+  try {
+    const response = await axios.post(
+      `${backendUrl()}/repositories/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/tools/getDependencies`,
+      { path, maxImpacted },
+      { timeout: 30_000, headers: await authHeaders() },
+    );
+    return response.data.data;
+  } catch (error) {
+    throw toError(error);
+  }
+}
+
+export type GraphFile = { file: string; imports: number; importedBy: number };
+
+// Every file in the import graph, most-imported first: the picker for the impact page.
+export async function listGraphFiles(owner: string, repo: string): Promise<GraphFile[]> {
+  try {
+    const response = await axios.post(
+      `${backendUrl()}/repositories/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/tools/listGraphFiles`,
+      {},
+      { timeout: 60_000, headers: await authHeaders() },
+    );
+    return response.data.data.files;
+  } catch (error) {
+    throw toError(error);
+  }
+}
+
+export type StoredChatMessage = {
+  id: number;
+  role: "user" | "assistant";
+  content: string;
+  meta: {
+    mode?: "search" | "agent";
+    hits?: SearchHit[];
+    steps?: AgentStep[];
+    metrics?: RetrievalMetrics;
+    llmError?: string | null;
+  } | null;
+};
+
+const chatUrl = (owner: string, repo: string) =>
+  `${backendUrl()}/repositories/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/chat`;
+
+// The signed-in user's saved conversation for this repository, oldest first.
+export async function getChatHistory(owner: string, repo: string): Promise<StoredChatMessage[]> {
+  try {
+    const response = await axios.get(chatUrl(owner, repo), { timeout: 30_000, headers: await authHeaders() });
+    return response.data.data;
+  } catch (error) {
+    throw toError(error);
+  }
+}
+
+export async function clearChatHistory(owner: string, repo: string): Promise<void> {
+  try {
+    await axios.delete(chatUrl(owner, repo), { timeout: 30_000, headers: await authHeaders() });
   } catch (error) {
     throw toError(error);
   }

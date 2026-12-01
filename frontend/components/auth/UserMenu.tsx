@@ -35,7 +35,7 @@ export function UserMenu() {
   const initial = (user.name ?? user.email ?? "?").charAt(0).toUpperCase();
 
   const itemClass =
-    "flex items-center gap-2 px-3 py-2 text-sm text-slate-300 transition-colors hover:bg-white/[0.06] hover:text-white focus-visible:bg-white/[0.06] focus-visible:outline-none";
+    "flex min-h-10 items-center gap-2.5 px-3 py-2 text-sm text-dim transition-colors duration-150 hover:bg-surface-2 hover:text-fg focus-visible:bg-surface-2 focus-visible:outline-none";
 
   return (
     <div className="relative" ref={ref}>
@@ -44,9 +44,9 @@ export function UserMenu() {
         aria-expanded={open}
         aria-haspopup="menu"
         aria-label="Account menu"
-        className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.05] p-1.5 pr-2.5 transition-colors hover:border-violet-400/40 hover:bg-white/[0.08] focus-visible:outline-2 focus-visible:outline-violet-400"
+        className="press flex h-10 items-center gap-1.5 rounded-sm px-1.5 hover:bg-surface-2"
       >
-        <span className="grid h-8 w-8 place-items-center overflow-hidden rounded-full bg-gradient-to-br from-blue-500 to-violet-600 text-sm font-bold text-white">
+        <span className="grid h-7 w-7 place-items-center overflow-hidden rounded-full bg-surface-2 text-[13px] font-medium text-fg ring-1 ring-line">
           {user.image ? (
             // Provider avatars (GitHub/Google) are already resized; skip the image proxy.
             // eslint-disable-next-line @next/next/no-img-element
@@ -56,14 +56,14 @@ export function UserMenu() {
               width={32}
               height={32}
               referrerPolicy="no-referrer"
-              className="h-8 w-8 object-cover"
+              className="h-7 w-7 object-cover"
             />
           ) : (
             initial || <User className="h-4 w-4" aria-hidden />
           )}
         </span>
         <ChevronDown
-          className={`h-4 w-4 text-slate-400 transition-transform ${open ? "rotate-180" : ""}`}
+          className={`h-4 w-4 text-faint transition-transform duration-200 ${open ? "rotate-180" : ""}`}
           aria-hidden
         />
       </button>
@@ -72,15 +72,16 @@ export function UserMenu() {
         {open && (
           <motion.div
             role="menu"
-            initial={{ opacity: 0, y: -8, scale: 0.97 }}
+            initial={{ opacity: 0, y: -4, scale: 0.97 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -8, scale: 0.97 }}
-            transition={{ duration: 0.15 }}
-            className="absolute right-0 z-50 mt-2 w-60 overflow-hidden rounded-2xl border border-white/10 bg-[#0d0d14]/95 py-2 shadow-2xl shadow-black/50 backdrop-blur-xl"
+            exit={{ opacity: 0, y: -4, scale: 0.97, transition: { duration: 0.1 } }}
+            transition={{ duration: 0.15, ease: [0.23, 1, 0.32, 1] }}
+            style={{ transformOrigin: "top right" }}
+            className="absolute right-0 z-50 mt-2 w-60 overflow-hidden rounded-md border border-line bg-surface py-1.5 shadow-[0_12px_32px_-8px_rgb(0_0_0/0.45)]"
           >
-            <div className="border-b border-white/10 px-3 pb-3 pt-1">
-              <p className="truncate text-sm font-medium text-white">{user.name ?? "Signed in"}</p>
-              <p className="truncate text-xs text-slate-400">{user.email}</p>
+            <div className="border-b border-line px-3 pb-3 pt-1">
+              <p className="truncate text-sm font-medium text-fg">{user.name ?? "Signed in"}</p>
+              <p className="truncate text-xs text-dim">{user.email}</p>
             </div>
 
             <Link href="/dashboard" role="menuitem" onClick={() => setOpen(false)} className={itemClass}>
@@ -92,12 +93,12 @@ export function UserMenu() {
               Analyze repository
             </Link>
 
-            <div className="my-2 border-t border-white/10" />
+            <div className="my-2 border-t border-line" />
 
             <button
               role="menuitem"
               onClick={() => void logout()}
-              className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-red-400 transition-colors hover:bg-red-500/10 hover:text-red-300 focus-visible:bg-red-500/10 focus-visible:outline-none"
+              className="flex min-h-10 w-full items-center gap-2.5 px-3 py-2 text-left text-sm text-err transition-colors hover:bg-err/10 focus-visible:bg-err/10 focus-visible:outline-none"
             >
               <LogOut className="h-4 w-4" aria-hidden />
               Sign out

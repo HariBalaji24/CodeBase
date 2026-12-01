@@ -1,34 +1,36 @@
 "use client"
 
-import { MotionConfig } from "framer-motion"
 import { Navbar } from "@/components/home/Navbar"
 import { Hero } from "@/components/home/Hero"
+import { CodeIntelligence } from "@/components/home/CodeIntelligence"
+import { Preview } from "@/components/home/Preview"
+import { HowItWorks } from "@/components/home/HowItWorks"
 import { Features } from "@/components/home/Features"
+import { Citations } from "@/components/home/Citations"
+import { Faq } from "@/components/home/Faq"
+import { Cta, Footer } from "@/components/home/CtaAndFooter"
 
 export default function HomePage() {
   return (
-    <MotionConfig reducedMotion="user">
-      <div className="min-h-screen bg-[#050506] text-white">
-        <a
-          href="#main"
-          className="sr-only rounded-lg bg-violet-600 px-4 py-2 text-sm font-semibold text-white focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-60"
-        >
-          Skip to content
-        </a>
-        <Navbar />
-        <main id="main">
-          <Hero />
-          <Features />
-          <HowItWorks />
-          <Testimonials />
-          <Cta />
-        </main>
-        <Footer />
-      </div>
-    </MotionConfig>
+    <div className="min-h-screen overflow-x-clip bg-bg text-fg">
+      <a
+        href="#main"
+        className="sr-only rounded-md bg-accent px-4 py-2 text-sm font-medium text-accent-fg focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[60]"
+      >
+        Skip to content
+      </a>
+      <Navbar />
+      <main id="main">
+        <Hero />
+        <Features />
+        <CodeIntelligence />
+        <Preview />
+        <HowItWorks />
+        <Citations />
+        <Faq />
+        <Cta />
+      </main>
+      <Footer />
+    </div>
   )
 }
-
-import { HowItWorks } from "@/components/home/HowItWorks"
-import { Testimonials } from "@/components/home/Testimonials"
-import { Cta, Footer } from "@/components/home/CtaAndFooter"

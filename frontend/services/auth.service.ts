@@ -109,8 +109,20 @@ export async function logout(): Promise<void> {
   }
 }
 
+// Another tab may rotate the refresh token at the same moment; the server then answers
+// REFRESH_TOKEN_SUPERSEDED and this tab retries once with the new cookie.
+const postRefresh = () =>
+  request<SessionResponse>("POST", "/auth/refresh").catch((error) => {
+    if (error instanceof ApiError && error.code === "REFRESH_TOKEN_SUPERSEDED") {
+      return new Promise((resolve) => setTimeout(resolve, 300)).then(() =>
+        request<SessionResponse>("POST", "/auth/refresh"),
+      );
+    }
+    throw error;
+  });
+
 export function refreshSession(): Promise<AuthUser | null> {
-  refreshInFlight ??= request<SessionResponse>("POST", "/auth/refresh")
+  refreshInFlight ??= postRefresh()
     .then((session) => {
       setSession(session);
       return session.user;
@@ -126,12 +138,6 @@ export function refreshSession(): Promise<AuthUser | null> {
       refreshInFlight = null;
     });
   return refreshInFlight;
-}
-
-export async function getCurrentUser(): Promise<AuthUser> {
-  const token = await getAccessToken();
-  if (!token) throw new ApiError("Not signed in", 401, "UNAUTHENTICATED");
-  return (await request<{ user: AuthUser }>("GET", "/auth/me", undefined)).user;
 }
 
 // ---------------------------------------------------------------------------

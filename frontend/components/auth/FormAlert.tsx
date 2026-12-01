@@ -6,12 +6,12 @@ import { AlertCircle, CheckCircle } from "lucide-react";
 
 const TONES = {
   error: {
-    box: "border-red-500/25 bg-red-500/10 text-red-300",
+    box: "border-err/40 bg-err/10 text-err",
     Icon: AlertCircle,
     role: "alert",
   },
   success: {
-    box: "border-emerald-500/25 bg-emerald-500/10 text-emerald-300",
+    box: "border-ok/40 bg-ok/10 text-ok",
     Icon: CheckCircle,
     role: "status",
   },
@@ -36,7 +36,7 @@ export function FormAlert({
           exit={{ opacity: 0, height: 0, marginBottom: 0 }}
           className="overflow-hidden"
         >
-          <div className={`flex items-start gap-2 rounded-xl border p-3 text-sm ${box}`}>
+          <div className={`flex items-start gap-2 rounded-md border p-3 text-sm ${box}`}>
             <Icon className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
             <span>{children}</span>
           </div>

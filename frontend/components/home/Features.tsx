@@ -1,83 +1,67 @@
 "use client"
 
-import { motion } from "framer-motion"
-import { Activity, Bot, LayoutDashboard, Network, Quote, Search, type LucideIcon } from "lucide-react"
-import { Stagger, SectionHeading, container, fadeUp } from "./motion"
+import { Bot, GitBranch, History, Network, Quote, ShieldCheck, type LucideIcon } from "lucide-react"
+import { Reveal, SectionHeading, container } from "./motion"
 
-const FEATURES: { icon: LucideIcon; title: string; description: string; accent: string }[] = [
+// Everything listed here is built and running in the app today.
+const FEATURES: { icon: LucideIcon; title: string; text: string }[] = [
   {
-    icon: Search,
-    title: "Semantic code search",
-    description: "Ask in natural language and find the implementation, even when you don't know the exact keywords.",
-    accent: "from-blue-500/25 to-blue-500/0 text-blue-300",
+    icon: Quote,
+    title: "Answers that cite the code",
+    text: "Each claim carries a numbered source. Hover a citation to see the file and the lines it points at.",
   },
   {
     icon: Network,
-    title: "Dependency intelligence",
-    description: "See how files, functions and services connect, so you understand the impact before you change anything.",
-    accent: "from-violet-500/25 to-violet-500/0 text-violet-300",
+    title: "Dependency graph",
+    text: "See which files import a file, which it imports, and which packages it pulls in.",
+  },
+  {
+    icon: GitBranch,
+    title: "Impact analysis",
+    text: "Before you change a file, list every file that depends on it, directly or through others.",
   },
   {
     icon: Bot,
-    title: "AI code assistant",
-    description: "Get contextual answers grounded in your actual source instead of generic guesses.",
-    accent: "from-cyan-500/25 to-cyan-500/0 text-cyan-300",
+    title: "Agent mode",
+    text: "Let the assistant search, read files, follow symbols and check the graph before it answers.",
   },
   {
-    icon: Quote,
-    title: "Line-level citations",
-    description: "Every result points to the exact file and line range, so you can verify an answer in one click.",
-    accent: "from-fuchsia-500/25 to-fuchsia-500/0 text-fuchsia-300",
+    icon: History,
+    title: "Saved conversations",
+    text: "Each repository keeps your questions and answers, so you can pick up where you stopped.",
   },
   {
-    icon: Activity,
-    title: "Live indexing progress",
-    description: "Watch your repository move through download, parsing, chunking and embedding in real time.",
-    accent: "from-emerald-500/25 to-emerald-500/0 text-emerald-300",
-  },
-  {
-    icon: LayoutDashboard,
-    title: "Your personal dashboard",
-    description: "Keep every analyzed repository in one place, with language breakdowns and the biggest files at a glance.",
-    accent: "from-amber-500/25 to-amber-500/0 text-amber-300",
+    icon: ShieldCheck,
+    title: "Sign in your way",
+    text: "Use an email and password, or continue with Google or GitHub.",
   },
 ]
 
 export function Features() {
   return (
-    <section id="features" aria-labelledby="features-title" className="scroll-mt-20 border-t border-white/[0.06] py-24 lg:py-32">
+    <section id="features" aria-labelledby="features-title" className="py-20 lg:py-24">
       <div className={container}>
         <SectionHeading
+          center
           id="features-title"
-          eyebrow="Capabilities"
-          title="Everything you need to"
-          highlight="understand code"
-          description="From semantic search to dependency analysis, CodeBase builds a complete picture of your repository."
+          label="Features"
+          title="Everything you need to read a codebase."
+          lead="Ask questions in plain language, then check the answer against the code and the structure around it."
         />
-
-        <Stagger className="mt-16 grid gap-5 sm:grid-cols-2 lg:grid-cols-3" gap={0.08}>
-          {FEATURES.map(({ icon: Icon, title, description, accent }) => (
-            <motion.article
+        <Reveal as="ul" stagger className="mt-14 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {FEATURES.map(({ icon: Icon, title, text }) => (
+            <li
               key={title}
-              variants={fadeUp}
-              whileHover={{ y: -6 }}
-              transition={{ type: "spring", stiffness: 300, damping: 22 }}
-              className="group relative overflow-hidden rounded-2xl border border-white/[0.1] bg-[#0a0a0f] p-6 transition-colors duration-300 hover:border-violet-400/40"
+              className="group rounded-lg border border-line bg-surface p-6 transition-[transform,border-color] duration-200 hover:-translate-y-0.5 hover:border-line-strong"
             >
-              <div
-                aria-hidden
-                className="pointer-events-none absolute -right-12 -top-12 h-40 w-40 rounded-full bg-violet-500/0 blur-3xl transition-colors duration-500 group-hover:bg-violet-500/20"
-              />
-              <div
-                className={`relative grid h-12 w-12 place-items-center rounded-xl border border-white/[0.1] bg-gradient-to-br ${accent} transition-transform duration-300 group-hover:scale-110 group-hover:-rotate-3`}
-              >
-                <Icon className="h-6 w-6" aria-hidden />
-              </div>
-              <h3 className="relative mt-6 text-lg font-semibold text-white">{title}</h3>
-              <p className="relative mt-2.5 text-sm leading-6 text-slate-400">{description}</p>
-            </motion.article>
+              <span className="grid h-10 w-10 place-items-center rounded-md bg-accent-soft text-accent-text">
+                <Icon size={20} aria-hidden />
+              </span>
+              <h3 className="mt-5 font-display text-[19px] font-semibold tracking-[-0.01em] text-fg">{title}</h3>
+              <p className="mt-2 text-[15px] leading-7 text-dim">{text}</p>
+            </li>
           ))}
-        </Stagger>
+        </Reveal>
       </div>
     </section>
   )

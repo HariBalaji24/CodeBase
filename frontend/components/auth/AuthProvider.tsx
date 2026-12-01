@@ -90,7 +90,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     <AuthContext.Provider value={value}>
       {blocked ? (
         <div className="grid min-h-screen place-items-center" role="status" aria-label="Loading">
-          <div className="h-8 w-8 animate-spin rounded-full border-2 border-white/15 border-t-violet-400" />
+          <div className="h-8 w-8 animate-spin rounded-full border-2 border-line-strong border-t-accent" />
         </div>
       ) : (
         children

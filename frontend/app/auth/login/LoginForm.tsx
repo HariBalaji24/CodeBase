@@ -6,17 +6,20 @@ import { AuthCard } from "@/components/auth/AuthCard";
 import { EmailField, PasswordField } from "@/components/auth/Field";
 import { FormAlert } from "@/components/auth/FormAlert";
 import { useAuth } from "@/components/auth/AuthProvider";
+import { OAuthButtons, oauthErrorMessage } from "@/components/auth/OAuthButtons";
 import { SubmitButton } from "@/components/auth/SubmitButton";
 import { AUTH_ROUTES } from "@/lib/auth/routes";
 
 export function LoginForm({
   callbackUrl,
+  oauthError,
 }: {
   callbackUrl: string;
+  oauthError?: string;
 }) {
   const { login } = useAuth();
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState(oauthErrorMessage(oauthError));
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -44,10 +47,10 @@ export function LoginForm({
       subtitle="Sign in to your account to continue"
       footer={
         <>
-          Don't have an account?{" "}
+          Don&apos;t have an account?{" "}
           <Link
             href={`${AUTH_ROUTES.signup}?callbackUrl=${encodeURIComponent(callbackUrl)}`}
-            className="font-medium text-violet-400 transition-colors hover:text-violet-300"
+            className="font-medium text-accent-text underline underline-offset-4 decoration-line-strong transition-colors hover:decoration-accent-text"
           >
             Sign up
           </Link>
@@ -55,6 +58,8 @@ export function LoginForm({
       }
     >
       <FormAlert tone="error">{error}</FormAlert>
+
+      <OAuthButtons callbackUrl={callbackUrl} />
 
       <form onSubmit={onSubmit} className="space-y-4">
         <EmailField label="Email" name="email" required placeholder="you@example.com" disabled={pending} />

@@ -11,7 +11,7 @@ export function PasswordChecklist({ password }: { password: string }) {
           <li
             key={rule.id}
             className={`flex items-center gap-1.5 text-xs transition-colors ${
-              met ? "text-emerald-400" : "text-slate-500"
+              met ? "text-ok" : "text-faint"
             }`}
           >
             {met ? <Check className="h-3 w-3" aria-hidden /> : <Circle className="h-3 w-3" aria-hidden />}

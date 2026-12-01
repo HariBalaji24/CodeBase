@@ -3,7 +3,7 @@
 import type { ReactNode } from "react";
 import { motion } from "framer-motion";
 
-// Heading + glass card + footer line shared by login, signup and the error page.
+// Heading + form panel + footer line shared by login, signup and the error page.
 export function AuthCard({
   title,
   subtitle,
@@ -17,21 +17,19 @@ export function AuthCard({
 }) {
   return (
     <motion.div
-      initial={{ opacity: 0, y: 20 }}
+      initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.5, ease: "easeOut" }}
-      className="w-full max-w-md"
+      transition={{ duration: 0.28, ease: [0.23, 1, 0.32, 1] }}
+      className="w-full"
     >
-      <div className="mb-8 text-center">
-        <h1 className="mb-2 text-3xl font-bold tracking-tight text-white">{title}</h1>
-        {subtitle && <p className="text-slate-400">{subtitle}</p>}
+      <div className="mb-7">
+        <h1 className="h-page">{title}</h1>
+        {subtitle && <p className="mt-2 text-dim">{subtitle}</p>}
       </div>
 
-      <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-6 shadow-2xl shadow-black/40 backdrop-blur-xl sm:p-8">
-        {children}
-      </div>
+      <div className="rounded-lg border border-line bg-surface p-6 sm:p-7">{children}</div>
 
-      {footer && <p className="mt-6 text-center text-sm text-slate-400">{footer}</p>}
+      {footer && <p className="mt-6 text-sm text-dim">{footer}</p>}
     </motion.div>
   );
 }

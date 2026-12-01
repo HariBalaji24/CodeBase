@@ -21,11 +21,6 @@ export const passwordSchema = z
     message: "Password must be 8+ characters with an uppercase letter, a lowercase letter and a number.",
   });
 
-export const loginSchema = z.object({
-  email: emailSchema,
-  password: z.string().min(1),
-});
-
 export const registerSchema = z.object({
   email: emailSchema,
   password: passwordSchema,

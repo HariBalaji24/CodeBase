@@ -10,7 +10,7 @@ const AnalyzePage = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="min-h-screen w-full bg-[#050608]" />
+      <div className="min-h-screen w-full bg-bg" />
     ),
   }
 );

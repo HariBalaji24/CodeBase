@@ -1,9 +1,9 @@
 "use client"
 
 import Link from "next/link"
-import { motion } from "framer-motion"
-import { ArrowRight, Boxes, Sparkles } from "lucide-react"
 import { useAuth } from "@/components/auth/AuthProvider"
+import { button } from "@/lib/ui"
+import { Logo } from "./Logo"
 import { Reveal, container } from "./motion"
 
 export function Cta() {
@@ -11,102 +11,69 @@ export function Cta() {
   const signedIn = status === "authenticated"
 
   return (
-    <section aria-labelledby="cta-title" className="border-t border-white/[0.06] py-24 lg:py-32">
-      <div className={container}>
-        <Reveal>
-          <div className="relative overflow-hidden rounded-3xl border border-white/[0.12] bg-gradient-to-br from-violet-600/20 via-[#0a0a0f] to-blue-600/20 px-6 py-16 text-center shadow-2xl shadow-violet-950/40 sm:px-12 lg:py-20">
-            <div aria-hidden className="pointer-events-none absolute -top-24 left-1/2 h-72 w-[600px] -translate-x-1/2 rounded-full bg-violet-500/30 blur-[100px]" />
-            <div className="relative mx-auto max-w-2xl">
-              <span className="inline-flex items-center gap-2 rounded-full border border-white/[0.12] bg-white/[0.05] px-4 py-1.5 text-xs font-semibold uppercase tracking-[0.18em] text-violet-200">
-                <Sparkles className="h-3.5 w-3.5" aria-hidden />
-                Ready when you are
-              </span>
-              <h2 id="cta-title" className="mt-6 text-balance text-4xl font-bold tracking-tight sm:text-5xl">
-                Start analyzing in seconds
-              </h2>
-              <p className="mx-auto mt-4 max-w-lg text-pretty text-lg leading-8 text-slate-300">
-                Connect your first repository and experience semantic code search powered by AI.
-              </p>
-
-              <motion.div whileHover={{ scale: 1.04 }} whileTap={{ scale: 0.97 }} className="mt-9 inline-block">
-                <Link
-                  href={signedIn ? "/dashboard" : "/auth/signup"}
-                  className="group relative inline-flex items-center gap-3 overflow-hidden rounded-2xl bg-gradient-to-r from-blue-500 to-violet-600 px-8 py-4 text-sm font-semibold text-white shadow-xl shadow-violet-500/30 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-300"
-                >
-                  <span
-                    aria-hidden
-                    className="absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-white/25 to-transparent transition-transform duration-700 group-hover:translate-x-full"
-                  />
-                  <span className="relative">{signedIn ? "Go to your dashboard" : "Analyze your first repository"}</span>
-                  <ArrowRight className="relative h-5 w-5 transition-transform duration-200 group-hover:translate-x-1" aria-hidden />
-                </Link>
-              </motion.div>
-            </div>
-          </div>
-        </Reveal>
-      </div>
+    <section aria-labelledby="cta-title" className="border-t border-line py-20 lg:py-24">
+      <Reveal className={`${container} flex flex-col items-center text-center`}>
+        <h2 id="cta-title" className="h-page h-page--xl">
+          Ask your first question
+        </h2>
+        <p className="mt-4 max-w-[52ch] text-lg leading-8 text-dim">
+          Indexing starts as soon as you paste a URL. Every answer comes back with the files and lines it used.
+        </p>
+        <div className="mt-8 flex flex-col gap-3 sm:flex-row">
+          <Link href={signedIn ? "/dashboard" : "/auth/signup"} className={button("primary", "lg")}>
+            {signedIn ? "Go to your dashboard" : "Get started"}
+          </Link>
+          {!signedIn && (
+            <Link href="/auth/login" className={button("tonal", "lg")}>
+              Sign in
+            </Link>
+          )}
+        </div>
+      </Reveal>
     </section>
   )
 }
 
 const FOOTER_LINKS = [
-  {
-    heading: "Product",
-    links: [
-      { href: "#features", label: "Features" },
-      { href: "#how-it-works", label: "How it works" },
-      { href: "#testimonials", label: "Testimonials" },
-    ],
-  },
-  {
-    heading: "Account",
-    links: [
-      { href: "/auth/login", label: "Sign in" },
-      { href: "/auth/signup", label: "Create account" },
-      { href: "/dashboard", label: "Dashboard" },
-    ],
-  },
+  { href: "#features", label: "Features" },
+  { href: "#dependency-graph", label: "Dependency Graph" },
+  { href: "#impact", label: "Impact Analysis" },
+  { href: "#faq", label: "FAQ" },
+  { href: "/auth/login", label: "Sign in" },
+  { href: "https://github.com/HariBalaji24/CodeBase", label: "Source on GitHub", external: true },
 ]
 
 export function Footer() {
   return (
-    <footer className="border-t border-white/[0.06] bg-gradient-to-b from-transparent to-black/40">
-      <div className={`${container} py-14`}>
-        <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-[1.5fr_1fr_1fr]">
-          <div>
-            <Link href="/" className="inline-flex items-center gap-2.5 rounded-lg focus-visible:outline-2 focus-visible:outline-violet-400">
-              <span className="grid h-9 w-9 place-items-center rounded-xl bg-gradient-to-br from-blue-500 to-violet-600">
-                <Boxes className="h-5 w-5 text-white" aria-hidden />
-              </span>
-              <span className="text-xl font-bold text-white">CodeBase</span>
-            </Link>
-            <p className="mt-4 max-w-xs text-sm leading-6 text-slate-400">
-              AI-powered code intelligence for developers. Understand any repository, faster.
-            </p>
-          </div>
-
-          {FOOTER_LINKS.map((group) => (
-            <nav key={group.heading} aria-label={group.heading}>
-              <h3 className="text-sm font-semibold text-white">{group.heading}</h3>
-              <ul className="mt-4 space-y-3">
-                {group.links.map((link) => (
-                  <li key={link.href}>
-                    <Link
-                      href={link.href}
-                      className="text-sm text-slate-400 transition-colors hover:text-white focus-visible:outline-2 focus-visible:outline-violet-400"
-                    >
-                      {link.label}
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </nav>
-          ))}
+    <footer className="border-t border-line">
+      <div className={`${container} flex flex-col gap-6 py-10 md:flex-row md:items-center md:justify-between`}>
+        <div className="flex flex-col gap-2">
+          <Logo />
+          <p className="text-sm text-faint">&copy; {new Date().getFullYear()} CodeBase</p>
         </div>
-
-        <div className="mt-12 border-t border-white/[0.06] pt-6 text-sm text-slate-500">
-          &copy; {new Date().getFullYear()} CodeBase. All rights reserved.
-        </div>
+        <nav aria-label="Footer">
+          <ul className="flex flex-wrap gap-x-2 gap-y-1">
+            {FOOTER_LINKS.map((link) => (
+              <li key={link.href}>
+                {link.external ? (
+                  <a
+                    href={link.href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex min-h-10 items-center px-2 text-[15px] text-dim hover:text-fg"
+                  >
+                    {link.label}
+                    <span className="sr-only">(opens in a new tab)</span>
+                  </a>
+                ) : (
+                  <Link href={link.href} className="inline-flex min-h-10 items-center px-2 text-[15px] text-dim hover:text-fg">
+                    {link.label}
+                  </Link>
+                )}
+              </li>
+            ))}
+          </ul>
+        </nav>
       </div>
     </footer>
   )

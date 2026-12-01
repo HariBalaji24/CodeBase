@@ -1,12 +1,653 @@
 @import "tailwindcss";
 
-/* Smooth in-page anchor scrolling (nav links), off for visitors who prefer reduced motion. */
+/* =========================================================
+   CODEBASE DESIGN TOKENS
+   One place for colour, type, radius, motion. Dark is the primary theme.
+   One accent (highlighter amber) marks the thing to look at, like a cited line.
+   Every component reads these through the Tailwind utilities below
+   (bg-bg, bg-surface, text-fg, text-dim, border-line, bg-accent ...).
+   Spacing uses Tailwind's 4px scale: 4 8 12 16 24 32 48 64 96 128.
+========================================================= */
+
+@theme inline {
+  --font-sans: var(--font-reddit), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains), ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --font-display: var(--font-bricolage), var(--font-reddit), ui-sans-serif, system-ui, sans-serif;
+  --font-brand: var(--font-bricolage), var(--font-reddit), ui-sans-serif, sans-serif;
+
+  /* Stage colours: one per indexing stage (download, parse, chunk, embed, save).
+     Fills use the bright value; text uses the *-ink value, which darkens on the light theme. */
+  --color-sky: var(--sky);
+  --color-mint: var(--mint);
+  --color-amber: var(--amber);
+  --color-coral: var(--coral);
+  --color-rose: var(--rose);
+  --color-sky-ink: var(--sky-ink);
+  --color-mint-ink: var(--mint-ink);
+  --color-amber-ink: var(--amber-ink);
+  --color-coral-ink: var(--coral-ink);
+  --color-rose-ink: var(--rose-ink);
+
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-fg: var(--fg);
+  --color-dim: var(--dim);
+  --color-faint: var(--faint);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-fg: var(--accent-fg);
+  --color-accent-text: var(--accent-text);
+  --color-accent-soft: var(--accent-soft);
+  --color-ok: var(--ok);
+  --color-warn: var(--warn);
+  --color-err: var(--err);
+
+  /* sharp corners for a developer tool: controls 4, panels 6, frames 8 */
+  --radius-xs: 2px;
+  --radius-sm: 4px;
+  --radius: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+}
+
+:root {
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --dur-press: 120ms;
+  --dur-ui: 160ms;
+  --dur-panel: 200ms;
+  --dur-enter: 260ms;
+  --shell-h: 56px;
+}
+
+/* ---------- DARK (primary) ---------- */
+:root,
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0a0d14;
+  --surface: #131824;
+  --surface-2: #1a2030;
+  --line: rgb(233 237 243 / 0.12);
+  --line-strong: rgb(233 237 243 / 0.22);
+  --fg: #e9edf3;
+  --dim: #b7bfcc;
+  --faint: #8891a1;
+  --accent: #e8b04a;
+  --accent-hover: #f2c46a;
+  --accent-fg: #0a0d14;
+  --accent-text: #e8b04a;
+  --accent-soft: rgb(232 176 74 / 0.14);
+  --ok: #5fcf9a;
+  --warn: #ff9a5c;
+  --err: #ff7a72;
+  --ink-invert: 1; /* black brand marks (GitHub, Express) turn light on dark */
+  /* Code-graph colours: node kinds and impact severity. Used only inside the graph previews. */
+  --k-file: #9a9ff5;
+  --k-function: #4fc3d9;
+  --k-class: #b894f2;
+  --k-external: #8891a1;
+  --sev-high: #ff7a72;
+  --sev-medium: #e8b04a;
+  --sky: #4cc9f0;
+  --mint: #2ee6a6;
+  --amber: #ffd166;
+  --coral: #ff8a5b;
+  --rose: #ff6fa8;
+  --sky-ink: #7fd8f4;
+  --mint-ink: #6eeec0;
+  --amber-ink: #ffdc8a;
+  --coral-ink: #ffab89;
+  --rose-ink: #ff9fc4;
+}
+
+/* ---------- LIGHT (secondary) ---------- */
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #e9edf3;
+  --surface: #f6f8fb;
+  --surface-2: #dde2ea;
+  --line: rgb(10 13 20 / 0.12);
+  --line-strong: rgb(10 13 20 / 0.24);
+  --fg: #0a0d14;
+  --dim: #343944;
+  --faint: #54575f;
+  --accent: #8f5c00;
+  --accent-hover: #744a00;
+  --accent-fg: #ffffff;
+  --accent-text: #8f5c00;
+  --accent-soft: rgb(143 92 0 / 0.12);
+  --ok: #1a7f4f;
+  --warn: #b2441a;
+  --err: #c0362c;
+  --ink-invert: 0;
+  --k-file: #4a4fc4;
+  --k-function: #0e7c91;
+  --k-class: #7a45c9;
+  --k-external: #54575f;
+  --sev-high: #c0362c;
+  --sev-medium: #8f5c00;
+  --sky: #2bb3dc;
+  --mint: #19c98c;
+  --amber: #f2b632;
+  --coral: #f2703d;
+  --rose: #e8558f;
+  --sky-ink: #0a6f92;
+  --mint-ink: #0b7a52;
+  --amber-ink: #8a5d00;
+  --coral-ink: #b2441a;
+  --rose-ink: #b02a63;
+}
+
+/* =========================================================
+   BASE
+========================================================= */
+
 html {
-  scroll-behavior: smooth;
+  scroll-padding-top: calc(var(--shell-h) + 16px);
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+h1,
+h2,
+h3 {
+  text-wrap: balance;
+}
+
+p {
+  text-wrap: pretty;
+}
+
+/* Theme cross-fade only while the toggle runs, never on first paint. */
+html.theme-switching,
+html.theme-switching *,
+html.theme-switching *::before,
+html.theme-switching *::after {
+  transition:
+    background-color 200ms var(--ease-out),
+    border-color 200ms var(--ease-out),
+    color 200ms var(--ease-out),
+    fill 200ms var(--ease-out),
+    stroke 200ms var(--ease-out) !important;
+}
+
+/* Browser surfaces belong to the system too */
+::selection {
+  background: var(--accent);
+  color: var(--accent-fg);
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* A field whose frame already turns accent on focus-within needs no second ring. */
+.field-in-frame:focus-visible {
+  outline: none;
+}
+
+input,
+textarea {
+  caret-color: var(--accent);
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+
+.tnum {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Code-like text: paths, line ranges, counts. Never a costume for "technical" prose. */
+.code {
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Black brand marks invert on the dark theme */
+.mark-ink {
+  filter: invert(var(--ink-invert));
+}
+
+/* =========================================================
+   INTERACTION PRIMITIVES (emil-design-eng)
+   press: every pressable element answers the pointer in 120ms
+========================================================= */
+
+.press {
+  transition:
+    transform var(--dur-press) var(--ease-out),
+    background-color var(--dur-ui) ease,
+    border-color var(--dur-ui) ease,
+    color var(--dur-ui) ease;
+}
+.press:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+/* Linked cards lift 2px, pointer devices only */
+@media (hover: hover) and (pointer: fine) {
+  .lift {
+    transition:
+      transform 180ms var(--ease-out),
+      border-color var(--dur-ui) ease;
+  }
+  .lift:hover {
+    transform: translateY(-2px);
+    border-color: var(--line-strong);
+  }
+}
+
+/* A cited line: tinted row, no decoration. The one accent in the code excerpts. */
+.cite-line {
+  background: var(--accent-soft);
+  color: var(--fg);
+}
+
+/* Drawn underline for text links */
+.link-draw {
+  background-image: linear-gradient(currentColor, currentColor);
+  background-size: 0% 1px;
+  background-position: 0 100%;
+  background-repeat: no-repeat;
+  transition: background-size 160ms var(--ease-out);
+}
+@media (hover: hover) and (pointer: fine) {
+  .link-draw:hover {
+    background-size: 100% 1px;
+  }
+}
+.link-draw:focus-visible {
+  background-size: 100% 1px;
+}
+
+/* Indexing progress fill only: the five stage colours in order (analysis page) */
+.spectrum {
+  background-image: linear-gradient(90deg, var(--sky), var(--mint), var(--amber), var(--coral), var(--rose));
+}
+
+/* =========================================================
+   PIPELINE SCENE (components/analysis/PipelineScene.tsx)
+   Rest state is drawn without animation; a step animates only while it runs,
+   or every step loops once the index is complete (data-ambient).
+========================================================= */
+.scene * {
+  transform-box: fill-box;
+}
+.scene g[data-state] {
+  transition: opacity 300ms ease;
+}
+.scene g[data-state="queued"] {
+  opacity: 0.25;
+}
+.scene g[data-state="failed"] {
+  opacity: 0.45;
+  filter: grayscale(1);
+}
+
+/* Rest positions */
+.scene-line { transform-origin: left center; }
+.scene-scan { opacity: 0; }
+.scene-chunk { transform: translateX(var(--rest)); }
+.scene-dot { opacity: 0.85; }
+.scene g[data-state="queued"] .scene-dot { opacity: 0.35; }
+.scene-save { stroke-dashoffset: 0; }
+.scene g[data-state="queued"] .scene-save { stroke-dashoffset: 100; }
+
+/* Motion: the running step, or everything once complete */
+.scene g[data-state="running"] .scene-line,
+.scene[data-ambient="true"] .scene-line {
+  animation: scene-type 2.8s var(--ease-out) infinite;
+}
+.scene g[data-state="running"] .scene-scan,
+.scene[data-ambient="true"] .scene-scan {
+  animation: scene-scan 2.8s var(--ease-in-out) infinite;
+}
+.scene g[data-state="running"] .scene-chunk,
+.scene[data-ambient="true"] .scene-chunk {
+  animation: scene-flow 2.4s var(--ease-in-out) infinite;
+}
+.scene g[data-state="running"] .scene-dot,
+.scene[data-ambient="true"] .scene-dot {
+  animation: scene-dot 2.6s ease infinite;
+}
+.scene g[data-state="running"] .scene-save,
+.scene[data-ambient="true"] .scene-save {
+  animation: scene-draw 2.8s var(--ease-out) infinite;
+}
+.scene[data-paused="true"] * {
+  animation-play-state: paused !important;
+}
+
+@keyframes scene-type {
+  0% { transform: scaleX(0); }
+  35%, 80% { transform: scaleX(1); }
+  100% { transform: scaleX(0); }
+}
+@keyframes scene-scan {
+  0% { transform: translateY(0); opacity: 0; }
+  12%, 85% { opacity: 1; }
+  100% { transform: translateY(66px); opacity: 0; }
+}
+@keyframes scene-flow {
+  0% { transform: translateX(0) scale(0.9); opacity: 0; }
+  15% { opacity: 1; transform: translateX(8px) scale(1); }
+  80% { opacity: 1; transform: translateX(58px) scale(1); }
+  100% { opacity: 0; transform: translateX(70px) scale(0.6); }
+}
+@keyframes scene-dot {
+  0%, 100% { opacity: 0.25; }
+  40% { opacity: 1; }
+}
+@keyframes scene-draw {
+  0% { stroke-dashoffset: 100; }
+  70%, 100% { stroke-dashoffset: 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  html {
-    scroll-behavior: auto;
+  .scene * {
+    animation: none !important;
   }
 }
+
+/* Live status dot: a ring grows and fades around a still dot */
+@keyframes live-ring {
+  0% { transform: scale(1); opacity: 0.6; }
+  70%, 100% { transform: scale(2.6); opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+  }
+  .press:active:not(:disabled),
+  .lift:hover {
+    transform: none;
+  }
+}
+
+/* =========================================================
+   AI ANSWER (components/ai/AnswerView.tsx)
+========================================================= */
+
+/* Blocks of an answer fade in one after another. */
+.answer-view > * {
+  animation: answer-in 360ms var(--ease-out) both;
+}
+.answer-view > *:nth-child(2) { animation-delay: 40ms; }
+.answer-view > *:nth-child(3) { animation-delay: 80ms; }
+.answer-view > *:nth-child(4) { animation-delay: 120ms; }
+.answer-view > *:nth-child(5) { animation-delay: 160ms; }
+.answer-view > *:nth-child(6) { animation-delay: 200ms; }
+.answer-view > *:nth-child(7) { animation-delay: 240ms; }
+.answer-view > *:nth-child(n + 8) { animation-delay: 280ms; }
+
+@keyframes answer-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+
+.answer-mermaid svg { display: block; margin-inline: auto; max-width: 100%; height: auto; }
+.answer-mermaid-full svg { max-width: none; min-width: min(100%, 960px); }
+
+/* The lead: the direct answer, one step larger and in full ink. */
+.answer-lead p {
+  font-size: 17px;
+  line-height: 1.7;
+  color: var(--fg);
+}
+.answer-lead p:first-child { margin-top: 0; }
+
+/* "How it works": numbered steps drawn as a connected process (a real sequence). */
+.answer-steps ol {
+  list-style: none;
+  counter-reset: step;
+  padding-left: 0;
+}
+.answer-steps ol > li {
+  counter-increment: step;
+  position: relative;
+  padding-left: 40px;
+  padding-bottom: 6px;
+}
+.answer-steps ol > li::before {
+  content: counter(step);
+  position: absolute;
+  left: 0;
+  top: 2px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  border: 1px solid var(--accent);
+  background: var(--bg);
+  color: var(--accent-text);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  z-index: 1;
+}
+.answer-steps ol > li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  left: 11.5px;
+  top: 28px;
+  bottom: -4px;
+  width: 1px;
+  background: var(--line-strong);
+}
+
+/* "Key components": the first column names code. */
+.answer-components td:first-child,
+.answer-components td:nth-child(2) {
+  white-space: nowrap;
+}
+.answer-components td:nth-child(2) code {
+  color: var(--dim);
+}
+
+/* Syntax highlighting (highlight.js classes), from the theme tokens. */
+.answer-code .hljs-keyword,
+.answer-code .hljs-selector-tag,
+.answer-code .hljs-built_in { color: var(--rose-ink); }
+.answer-code .hljs-string,
+.answer-code .hljs-regexp,
+.answer-code .hljs-attr { color: var(--mint-ink); }
+.answer-code .hljs-number,
+.answer-code .hljs-literal { color: var(--amber-ink); }
+.answer-code .hljs-title,
+.answer-code .hljs-title.function_,
+.answer-code .hljs-section { color: var(--sky-ink); }
+.answer-code .hljs-title.class_,
+.answer-code .hljs-type { color: var(--coral-ink); }
+.answer-code .hljs-comment,
+.answer-code .hljs-quote { color: var(--faint); font-style: italic; }
+.answer-code .hljs-meta,
+.answer-code .hljs-variable,
+.answer-code .hljs-params { color: var(--dim); }
+.answer-code pre { color: var(--fg); }
+
+@media (prefers-reduced-motion: reduce) {
+  .answer-view > * { animation: none; }
+}
+
+/* Code-graph previews */
+.graph-node { cursor: pointer; }
+.graph-node:focus-visible { outline: none; }
+.graph-node:focus-visible rect.node-box { stroke: var(--fg); stroke-width: 2; }
+@media (prefers-reduced-motion: reduce) {
+  .graph-edge-draw { animation: none !important; }
+}
+
+/* =========================================================
+   HOME MOTION (components/home/motion.tsx)
+   Elements start in place and visible; only once JS has marked the page
+   (html.motion-ok, set before first paint) do below-the-fold blocks wait
+   for data-in="true" from an IntersectionObserver.
+========================================================= */
+@media (prefers-reduced-motion: no-preference) {
+  html.motion-ok .reveal:not([data-in="true"]),
+  html.motion-ok .stagger:not([data-in="true"]) > * {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  .reveal,
+  .stagger > * {
+    transition:
+      opacity 640ms var(--ease-out) var(--delay, 0s),
+      transform 640ms var(--ease-out) var(--delay, 0s);
+  }
+  .stagger > *:nth-child(2) { --delay: 80ms; }
+  .stagger > *:nth-child(3) { --delay: 160ms; }
+  .stagger > *:nth-child(4) { --delay: 240ms; }
+  .stagger > *:nth-child(5) { --delay: 320ms; }
+  .stagger > *:nth-child(6) { --delay: 400ms; }
+  .stagger > *:nth-child(n + 7) { --delay: 460ms; }
+
+  /* Above the fold: plays on load, no JS needed */
+  .rise {
+    animation: rise 760ms var(--ease-out) both;
+    animation-delay: var(--delay, 0s);
+  }
+
+  /* A step rule that draws left to right when its list enters */
+  .draw-rule {
+    transform: scaleX(0);
+    transform-origin: left;
+    transition: transform 900ms var(--ease-out) var(--delay, 0s);
+  }
+  [data-in="true"] .draw-rule { transform: scaleX(1); }
+
+  /* Swapped panels (tabs, re-centred maps) fade up on mount */
+  .swap-in { animation: swap-in 280ms var(--ease-out) both; }
+
+  /* Graph edges joining the selection draw in */
+  .edge-draw { animation: edge-draw 520ms var(--ease-out) both; }
+  .edge-fade { animation: edge-fade 360ms var(--ease-out) both; }
+  .node-pop { animation: node-pop 300ms var(--ease-out); transform-box: fill-box; transform-origin: center; }
+}
+
+@keyframes rise {
+  from { opacity: 0; transform: translateY(22px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes swap-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes edge-draw {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}
+@keyframes edge-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes node-pop {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.06); }
+  100% { transform: scale(1); }
+}
+
+/* Disclosure that animates its height (FAQ) */
+.disclosure {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 260ms var(--ease-out);
+}
+.disclosure[data-open="true"] { grid-template-rows: 1fr; }
+.disclosure > div { overflow: hidden; }
+
+/* =========================================================
+   HEADINGS
+   One system for every page, so titles read the same everywhere:
+   .eyebrow   short mono label with an amber tick, sits above a title
+   .h-page    the page title: display face, sized to stay on one line
+   .h-section a ruled heading: the title, then a hairline running to the edge
+   .h-label   small mono caps for cards, panels and chart titles
+========================================================= */
+@layer components {
+  .eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.6rem;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 500;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+    color: var(--accent-text);
+  }
+  .eyebrow::before {
+    content: "";
+    width: 20px;
+    height: 2px;
+    border-radius: 1px;
+    background: var(--accent);
+  }
+
+  .h-page {
+    font-family: var(--font-display);
+    font-size: clamp(1.625rem, 2.6vw, 2.25rem);
+    font-weight: 600;
+    line-height: 1.12;
+    letter-spacing: -0.03em;
+    color: var(--fg);
+    overflow-wrap: anywhere;
+  }
+  .h-page--xl { font-size: clamp(2rem, 3.6vw, 3rem); }
+  .h-page--sm { font-size: clamp(1.5rem, 2vw, 1.75rem); }
+
+  .h-section {
+    display: flex;
+    align-items: center;
+    gap: 0.875rem;
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 1.3;
+    letter-spacing: -0.005em;
+    color: var(--fg);
+  }
+  .h-section::after {
+    content: "";
+    height: 1px;
+    flex: 1;
+    background: var(--line);
+  }
+
+  .h-label {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 500;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--faint);
+  }
+}
+
+/* Anchored sections stop below the floating navigation bar. */
+section[id] { scroll-margin-top: 5.5rem; }
