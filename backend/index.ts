@@ -7,7 +7,7 @@ import router from "./routes/routes.ts";
 import { isAllowedOrigin } from "./config/origins.ts";
 import { ensureAuthSchema } from "./services/db.service.ts";
 import { createBullBoardRouter } from "./services/board.service.ts";
-import { requireBasicAuth } from "./services/auth.middleware.ts";
+import { requireBasicAuth } from "./middleware/basicAuth.middleware.ts";
 import { ensureQueueReady, repoQueue } from "./services/queue.service.ts";
 import { ensureChromaReady, chromaTarget } from "./services/vectorstore.service.ts";
 import { redisTarget } from "./services/redis.service.ts";

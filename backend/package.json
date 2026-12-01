@@ -9,7 +9,14 @@
     "dev": "nodemon --exec tsx index.ts",
     "worker": "tsx worker.ts",
     "dev:worker": "nodemon --exec tsx worker.ts",
-    "redis": "docker compose up -d redis chroma"
+    "redis": "docker compose up -d redis chroma",
+    "eval": "tsx eval/run.ts",
+    "bench": "tsx eval/benchmark.ts",
+    "tools": "tsx eval/tools.ts",
+    "agent-check": "tsx eval/agent-check.ts",
+    "graph-check": "tsx eval/graph-check.ts",
+    "reindex": "tsx eval/reindex.ts",
+    "dependency-eval": "tsx eval/dependency-eval.ts"
   },
   "keywords": [],
   "author": "",
@@ -29,6 +36,7 @@
     "ioredis": "^6.0.0",
     "jose": "^5.2.0",
     "pg": "^8.23.1",
+    "tree-sitter-wasm": "^2.0.4",
     "tsx": "^4.23.12",
     "unzipper": "^0.12.5",
     "web-tree-sitter": "^0.27.1",

@@ -7,9 +7,6 @@ import {
 
 export const REPO_QUEUE_NAME = "repo-indexing";
 
-// Namespace for every queue key in Redis. Local dev and production get separate
-// namespaces so they never pick up each other's jobs, even when both point at
-// the same hosted Redis. Render sets RENDER=true on its services.
 export const QUEUE_PREFIX =
   process.env.QUEUE_PREFIX ?? (process.env.RENDER ? "codebase-prod" : "codebase-dev");
 
@@ -56,6 +53,20 @@ export const ensureQueueReady = (timeoutMs = 5000) => waitForRedis(queueConnecti
 // One job per repo, so analysing the same URL again reuses the existing job.
 export const repoJobId = (owner: string, repo: string) =>
   `${owner}__${repo}`.toLowerCase().replace(/[^a-z0-9_-]/g, "-");
+
+// Cancelling a running job: the API sets this key and the worker, which may be another
+// process, checks it between steps. It expires on its own if no worker ever reads it.
+const cancelKey = (jobId: string) => `${QUEUE_PREFIX}:${REPO_QUEUE_NAME}:cancel:${jobId}`;
+export const CANCELLED_MESSAGE = "Analysis cancelled.";
+
+export const requestCancel = (jobId: string) => queueConnection.set(cancelKey(jobId), "1", "EX", 600);
+export const clearCancel = (jobId: string) => queueConnection.del(cancelKey(jobId));
+// False when Redis can't be read: a job is never stopped by a connection problem.
+export const isCancelRequested = (jobId: string) =>
+  queueConnection.exists(cancelKey(jobId)).then(
+    (count) => count === 1,
+    () => false,
+  );
 
 // Each running worker refreshes this key; if it expires, no worker is alive.
 export const WORKER_HEARTBEAT = {

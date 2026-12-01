@@ -1,0 +1,24 @@
+◇ injected env (9) from .env // tip: ⌘ override existing { override: true }
+◇ injected env (0) from .env // tip: ⌘ custom filepath { path: '/custom/path/.env' }
+◇ injected env (0) from .env // tip: ⌘ custom filepath { path: '/custom/path/.env' }
+[worker] psf__requests: Started (attempt 1)
+[worker] psf__requests: Commit 3c7baaa: 75 indexable files
+[worker] psf__requests: Updating the index from 3c7baaa: 1 new or changed, 0 removed, 74 unchanged files
+[worker] psf__requests: Fetched 0 files individually
+[worker] psf__requests: Split 0 files into 0 chunks
+[worker] psf__requests: Embedded 0 chunks
+[worker] psf__requests: Updated Chroma collection "repo__psf__requests": wrote 0 chunks, 649 in total
+psf/requests: 75 files, 649 chunks in 2 s
+[worker] gin-gonic__gin: Started (attempt 1)
+[worker] gin-gonic__gin: Commit 0f09c3a: 121 indexable files
+[worker] gin-gonic__gin: Downloaded repository archive (245 KB)
+[worker] gin-gonic__gin: Extracted 121 source files
+[worker] gin-gonic__gin: Split 121 files into 1477 chunks
+[worker] gin-gonic__gin: Embedded 1477 chunks
+[worker] gin-gonic__gin: Saved 1477 chunks to Chroma collection "repo__gin-gonic__gin"
+gin-gonic/gin: 121 files, 1477 chunks in 417 s
+[worker] kennynguyen1603__nest-next-starter: Started (attempt 1)
+[worker] kennynguyen1603__nest-next-starter: Commit 8f536f1: 523 indexable files
+[worker] kennynguyen1603__nest-next-starter: Downloaded repository archive (918 KB)
+[worker] kennynguyen1603__nest-next-starter: Extracted 523 source files
+[worker] kennynguyen1603__nest-next-starter: Split 521 files into 1639 chunks

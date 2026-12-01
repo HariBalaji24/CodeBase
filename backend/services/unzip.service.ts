@@ -58,11 +58,16 @@ const isTextFile = (filePath: string) => {
 const shouldSkipDir = (filePath: string) =>
   filePath.split("/").some((segment) => SKIP_DIRS.has(segment));
 
+// The same filter extractTextFiles applies, for tools that read a repository from disk
+// (the offline retrieval evaluation in eval/).
+export const isIndexableFile = (relativePath: string, sizeBytes: number) =>
+  !shouldSkipDir(relativePath) && isTextFile(relativePath) && sizeBytes <= MAX_FILE_BYTES;
+
 const MAX_ZIP_MB = Number(process.env.MAX_REPO_ZIP_MB) || 50;
 
-// Downloads the repo's default-branch zipball from GitHub as a Buffer.
-export const downloadRepoZip = async (owner: string, repo: string): Promise<Buffer> => {
-  const url = `https://api.github.com/repos/${owner}/${repo}/zipball`;
+// Downloads a zipball from GitHub as a Buffer: the default branch, or a specific commit.
+export const downloadRepoZip = async (owner: string, repo: string, ref?: string): Promise<Buffer> => {
+  const url = `https://api.github.com/repos/${owner}/${repo}/zipball${ref ? `/${ref}` : ""}`;
   try {
     const response = await axios.get<ArrayBuffer>(url, {
       responseType: "arraybuffer",
@@ -78,13 +83,22 @@ export const downloadRepoZip = async (owner: string, repo: string): Promise<Buff
     });
     return Buffer.from(response.data);
   } catch (error) {
-    throw describeDownloadError(error, `${owner}/${repo}`);
+    throw describeGitHubError(error, `${owner}/${repo}`);
   }
 };
 
+// The zip is over MAX_REPO_ZIP_MB. Unrecoverable for the zip path; the worker falls back to
+// fetching only the files it indexes.
+export class RepoTooLargeError extends UnrecoverableError {
+  constructor() {
+    super(`Repository archive is larger than ${MAX_ZIP_MB} MB, which is too big to index.`);
+    this.name = "RepoTooLargeError";
+  }
+}
+
 // Turns axios failures into messages a user can act on. Errors that retrying
 // can't fix are UnrecoverableError, so BullMQ fails the job instead of retrying.
-const describeDownloadError = (error: unknown, fullName: string): Error => {
+export const describeGitHubError = (error: unknown, fullName: string): Error => {
   if (!axios.isAxiosError(error)) return error instanceof Error ? error : new Error(String(error));
 
   const status = error.response?.status;
@@ -98,7 +112,7 @@ const describeDownloadError = (error: unknown, fullName: string): Error => {
     return new Error("GitHub rate limit reached while downloading. The job will retry automatically.");
   }
   if (error.code === "ERR_BAD_RESPONSE" && /maxContentLength/i.test(error.message)) {
-    return new UnrecoverableError(`Repository archive is larger than ${MAX_ZIP_MB} MB, which is too big to index.`);
+    return new RepoTooLargeError();
   }
   if (error.code === "ECONNABORTED" || error.code === "ETIMEDOUT") {
     return new Error("Downloading the repository from GitHub timed out. The job will retry automatically.");
@@ -106,8 +120,20 @@ const describeDownloadError = (error: unknown, fullName: string): Error => {
   return new Error(`Could not download ${fullName} from GitHub: ${status ? `HTTP ${status}` : error.message}`);
 };
 
-// Reads a zipball in memory and returns the text files worth indexing.
-export const extractTextFiles = async (zip: Buffer): Promise<RepoFile[]> => {
+const LFS_POINTER = /^version https:\/\/git-lfs\.github\.com\/spec\//;
+
+// The file as text, or null when it isn't worth indexing (binary, empty, a Git LFS pointer).
+export const toRepoFile = (filePath: string, buffer: Buffer): RepoFile | null => {
+  // Cheap binary sniff: a NUL byte means it's not text.
+  if (buffer.includes(0)) return null;
+  const content = buffer.toString("utf8");
+  if (!content.trim() || LFS_POINTER.test(content)) return null;
+  return { path: filePath, content };
+};
+
+// Reads a zipball in memory and returns the text files worth indexing
+// (only those `keep` accepts, when given).
+export const extractTextFiles = async (zip: Buffer, keep?: (filePath: string) => boolean): Promise<RepoFile[]> => {
   const directory = await unzipper.Open.buffer(zip);
   const files: RepoFile[] = [];
 
@@ -117,26 +143,12 @@ export const extractTextFiles = async (zip: Buffer): Promise<RepoFile[]> => {
     // GitHub zipballs wrap everything in "<owner>-<repo>-<sha>/"; drop that prefix.
     const relativePath = entry.path.split("/").slice(1).join("/");
     if (!relativePath) continue;
-    if (shouldSkipDir(relativePath)) continue;
-    if (!isTextFile(relativePath)) continue;
-    if (entry.uncompressedSize > MAX_FILE_BYTES) continue;
+    if (!isIndexableFile(relativePath, entry.uncompressedSize)) continue;
+    if (keep && !keep(relativePath)) continue;
 
-    const buffer = await entry.buffer();
-    // Cheap binary sniff: a NUL byte means it's not text.
-    if (buffer.includes(0)) continue;
-
-    const content = buffer.toString("utf8");
-    if (!content.trim()) continue;
-
-    files.push({ path: relativePath, content });
+    const file = toRepoFile(relativePath, await entry.buffer());
+    if (file) files.push(file);
   }
 
   return files;
 };
-
-export const unzipFile = async (owner: string, repo: string): Promise<RepoFile[]> => {
-  const zip = await downloadRepoZip(owner, repo);
-  return extractTextFiles(zip);
-};
-
-export default unzipFile;

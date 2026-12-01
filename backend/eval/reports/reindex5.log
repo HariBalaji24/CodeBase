@@ -1,0 +1,22 @@
+
+> backend@1.0.0 reindex
+> tsx eval/reindex.ts --fresh psf/requests gin-gonic/gin
+
+◇ injected env (15) from .env // tip: ⌘ multiple files { path: ['.env.local', '.env'] }
+◇ injected env (0) from .env // tip: ⌘ enable debugging { debug: true }
+◇ injected env (0) from .env // tip: ◈ secrets for agents [www.dotenvx.com]
+[worker] psf__requests: Started (attempt 1)
+[worker] psf__requests: Commit 3c7baaa: 75 indexable files
+[worker] psf__requests: Fetched 74 files individually
+[worker] psf__requests: Split 74 files into 649 chunks
+[worker] psf__requests: Embedded 649 chunks
+[worker] psf__requests: Saved 649 chunks to Chroma collection "repo__psf__requests"
+psf/requests: 75 files, 649 chunks in 1575 s
+[worker] gin-gonic__gin: Started (attempt 1)
+[worker] gin-gonic__gin: Commit 0f09c3a: 121 indexable files
+[worker] gin-gonic__gin: Downloaded repository archive (245 KB)
+[worker] gin-gonic__gin: Extracted 121 source files
+[worker] gin-gonic__gin: Split 121 files into 1477 chunks
+[worker] gin-gonic__gin: Embedded 1477 chunks
+[worker] gin-gonic__gin: Saved 1477 chunks to Chroma collection "repo__gin-gonic__gin"
+gin-gonic/gin: 121 files, 1477 chunks in 556 s

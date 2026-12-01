@@ -1,0 +1,198 @@
+[
+  {
+    "query": "Explain the complete authentication flow from login to token refresh and logout",
+    "relevant": [
+      { "path": "apps/api/src/auth/auth.controller.ts", "anchor": "validateLogin(" },
+      { "path": "apps/api/src/auth/auth.service.ts", "anchor": "validateLogin(" },
+      { "path": "apps/api/src/auth/auth.service.ts", "anchor": "refreshToken(" },
+      { "path": "apps/api/src/auth/auth.service.ts", "anchor": "async logout(" },
+      { "path": "apps/api/src/auth/strategies/jwt-refresh.strategy.ts" },
+      { "path": "apps/api/src/auth/refresh-cookie.util.ts" },
+      { "path": "apps/api/src/session/session.service.ts" }
+    ]
+  },
+  {
+    "query": "How are background jobs processed with BullMQ?",
+    "relevant": [
+      { "path": "apps/api/src/worker/queues/email/email.processor.ts", "anchor": "@Processor(" },
+      { "path": "apps/api/src/worker/queues/notification/notification.processor.ts", "anchor": "@Processor(" },
+      { "path": "apps/api/src/worker/queues/email/email.service.ts", "anchor": "InjectQueue(" },
+      { "path": "apps/api/src/worker/queues/notification/notification.service.ts", "anchor": "InjectQueue(" },
+      { "path": "apps/api/src/config/bull/bull.factory.ts" },
+      { "path": "apps/api/src/worker/queues/worker.module.ts" }
+    ]
+  },
+  {
+    "query": "How does the Next.js frontend communicate with the NestJS backend?",
+    "relevant": [
+      { "path": "apps/web/lib/api.ts" },
+      { "path": "apps/admin/lib/api.ts" },
+      { "path": "apps/web/lib/auth-store.ts" },
+      { "path": "apps/api/src/main.ts", "anchor": "enableCors" }
+    ]
+  },
+  {
+    "query": "If I modify the User entity or schema, which services, controllers, and other files could be affected?",
+    "relevant": [
+      { "path": "apps/api/src/users/infrastructure/persistence/relational/entities/user.entity.ts" },
+      { "path": "apps/api/src/users/infrastructure/persistence/document/entities/user.schema.ts" },
+      { "path": "apps/api/src/users/infrastructure/persistence/relational/mappers/user.mapper.ts" },
+      { "path": "apps/api/src/users/infrastructure/persistence/document/mappers/user.mapper.ts" },
+      { "path": "apps/api/src/users/infrastructure/persistence/relational/repositories/user.repository.ts" },
+      { "path": "apps/api/src/users/infrastructure/persistence/document/repositories/user.repository.ts" },
+      { "path": "apps/api/src/users/domain/user.ts" },
+      { "path": "apps/api/src/users/users.service.ts" },
+      { "path": "apps/api/src/users/users.controller.ts" },
+      { "path": "apps/api/src/database/migrations/1748000000004-CreateUserTable.ts" }
+    ]
+  },
+  {
+    "query": "Where is the JWT access token verified?",
+    "relevant": [{ "path": "apps/api/src/auth/strategies/jwt.strategy.ts", "anchor": "class JwtStrategy" }]
+  },
+  {
+    "query": "How does role-based access control decide whether a request is allowed?",
+    "relevant": [
+      { "path": "apps/api/src/roles/rbac.guard.ts", "anchor": "class RbacGuard" },
+      { "path": "apps/api/src/roles/permissions.decorator.ts" },
+      { "path": "apps/api/src/roles/role-permissions.map.ts" },
+      { "path": "apps/api/src/roles/roles.service.ts" }
+    ]
+  },
+  {
+    "query": "How is rate limiting configured?",
+    "relevant": [
+      { "path": "apps/api/src/config/throttler/throttler.guard.ts" },
+      { "path": "apps/api/src/config/throttler/throttler.factory.ts" },
+      { "path": "apps/api/src/config/throttler/throttler.config.ts" },
+      { "path": "apps/api/src/app.module.ts", "anchor": "ThrottlerGuard" }
+    ]
+  },
+  {
+    "query": "How does a notification get from creation to the user's browser in real time?",
+    "relevant": [
+      { "path": "apps/api/src/notifications/notifications.service.ts", "anchor": "emitToUser" },
+      { "path": "apps/api/src/socket/socket.service.ts", "anchor": "emitToUser" },
+      { "path": "apps/api/src/socket/socket.gateway.ts", "anchor": "handleConnection(" },
+      { "path": "apps/api/src/worker/queues/notification/notification.processor.ts" },
+      { "path": "apps/web/app/[locale]/notifications/page.tsx" }
+    ]
+  },
+  {
+    "query": "How are websocket connections authenticated?",
+    "relevant": [{ "path": "apps/api/src/socket/socket.gateway.ts", "anchor": "handleConnection(" }]
+  },
+  {
+    "query": "How does the forgot password and reset password flow work?",
+    "relevant": [
+      { "path": "apps/api/src/auth/auth.service.ts", "anchor": "forgotPassword(" },
+      { "path": "apps/api/src/auth/auth.controller.ts", "anchor": "forgotPassword(" },
+      { "path": "apps/api/src/mail/mail.service.ts", "anchor": "forgotPassword(" },
+      { "path": "apps/api/src/worker/queues/email/email.service.ts", "anchor": "forgotPassword(" },
+      { "path": "apps/web/app/[locale]/(auth)/reset-password/page.tsx" }
+    ]
+  },
+  {
+    "query": "How are errors turned into HTTP responses?",
+    "relevant": [
+      { "path": "apps/api/src/filters/global-exception.filter.ts" },
+      { "path": "apps/api/src/common/dto/error.dto.ts" }
+    ]
+  },
+  {
+    "query": "How does the web client refresh an expired access token?",
+    "relevant": [
+      { "path": "apps/web/lib/api.ts", "anchor": "tryRefresh" },
+      { "path": "apps/api/src/auth/auth.controller.ts", "anchor": "refreshToken(" },
+      { "path": "apps/api/src/auth/auth.service.ts", "anchor": "refreshToken(" }
+    ]
+  },
+  {
+    "query": "How are uploaded files stored on Cloudinary?",
+    "relevant": [
+      { "path": "apps/api/src/files/infrastructure/uploader/cloudinary/files.service.ts" },
+      { "path": "apps/api/src/files/infrastructure/uploader/cloudinary/files.controller.ts" },
+      { "path": "apps/api/src/files/infrastructure/uploader/cloudinary/files.module.ts" }
+    ]
+  },
+  {
+    "query": "Where are passwords hashed?",
+    "relevant": [
+      { "path": "apps/api/src/users/users.service.ts", "anchor": "bcrypt" },
+      { "path": "apps/api/src/auth/auth.service.ts", "anchor": "bcrypt" }
+    ]
+  },
+  {
+    "query": "How is the number of active sessions per user limited?",
+    "relevant": [{ "path": "apps/api/src/session/session.service.ts", "anchor": "enforceSessionLimit" }]
+  },
+  {
+    "query": "How are Prometheus metrics collected for HTTP requests and queues?",
+    "relevant": [
+      { "path": "apps/api/src/metrics/http-metrics.middleware.ts" },
+      { "path": "apps/api/src/metrics/queue-metrics.collector.ts" },
+      { "path": "apps/api/src/metrics/metrics.module.ts" }
+    ]
+  },
+  {
+    "query": "How is the Redis cache set up and used?",
+    "relevant": [
+      { "path": "apps/api/src/shared/cache/cache.service.ts" },
+      { "path": "apps/api/src/shared/cache/cache.factory.ts" },
+      { "path": "apps/api/src/shared/cache/cache.module.ts" }
+    ]
+  },
+  {
+    "query": "How does the admin dashboard get its statistics?",
+    "relevant": [
+      { "path": "apps/api/src/admin/admin.controller.ts", "anchor": "getStats(" },
+      { "path": "apps/api/src/admin/admin.service.ts", "anchor": "getStats(" },
+      { "path": "apps/api/src/admin/infrastructure/persistence/relational/repositories/admin.repository.ts", "anchor": "getStats(" },
+      { "path": "apps/admin/app/(dashboard)/page.tsx" }
+    ]
+  },
+  {
+    "query": "How does Google login work?",
+    "relevant": [
+      { "path": "apps/api/src/auth-google/auth-google.service.ts" },
+      { "path": "apps/api/src/auth-google/auth-google.controller.ts" },
+      { "path": "apps/web/lib/oauth.ts" },
+      { "path": "apps/web/app/auth/[provider]/callback/page.tsx" }
+    ]
+  },
+  {
+    "query": "How are environment variables validated at startup?",
+    "relevant": [
+      { "path": "apps/api/src/utils/validate-config.ts" },
+      { "path": "apps/api/src/config/app/app.config.ts", "anchor": "validateConfig(" }
+    ]
+  },
+  {
+    "query": "How does email confirmation after registration work?",
+    "relevant": [
+      { "path": "apps/api/src/auth/auth.service.ts", "anchor": "confirmEmail(" },
+      { "path": "apps/api/src/auth/auth.controller.ts", "anchor": "confirmEmail(" },
+      { "path": "apps/api/src/mail/mail.service.ts" },
+      { "path": "apps/web/app/[locale]/(auth)/confirm-email/page.tsx" }
+    ]
+  },
+  {
+    "query": "How is Swagger API documentation set up?",
+    "relevant": [
+      { "path": "apps/api/src/main.ts", "anchor": "new DocumentBuilder" },
+      { "path": "apps/api/src/decorators/swagger.decorators.ts" }
+    ]
+  },
+  {
+    "query": "How does a user delete their account?",
+    "relevant": [
+      { "path": "apps/api/src/auth/auth.service.ts", "anchor": "softDelete(" },
+      { "path": "apps/api/src/auth/auth.controller.ts", "anchor": "softDelete(" },
+      { "path": "apps/web/app/[locale]/_components/delete-account-dialog.tsx" }
+    ]
+  },
+  {
+    "query": "How does the health check endpoint work?",
+    "relevant": [{ "path": "apps/api/src/health/health.controller.ts" }]
+  }
+]

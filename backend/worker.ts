@@ -1,3 +1,5 @@
+// Must be first: env is read at module load time by several services.
+import "dotenv/config";
 import { startRepoWorker } from "./workers/repo.worker.ts";
 import { ensureChromaReady, chromaTarget } from "./services/vectorstore.service.ts";
 

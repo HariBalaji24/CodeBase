@@ -10,3 +10,8 @@ export const allowedOrigins = [
 ];
 
 export const isAllowedOrigin = (origin: string) => allowedOrigins.includes(origin.replace(/\/$/, ""));
+
+// Where the browser is sent after an OAuth sign-in: the first FRONTEND_URL, else the default app.
+export const frontendUrl =
+  (process.env.FRONTEND_URL ?? "").split(",")[0]?.trim().replace(/\/$/, "") ||
+  (process.env.NODE_ENV === "production" || process.env.RENDER ? "https://code-base-xi.vercel.app" : "http://localhost:3000");

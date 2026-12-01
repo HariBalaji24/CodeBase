@@ -1,12 +1,11 @@
 import { ChromaClient, CloudClient, type Collection } from "chromadb";
 import dotenv from "dotenv";
-import type { Chunk } from "./chunk.service.ts";
-import type { StructureChunk } from "./chunk.structure.ts";
+import { CHUNKER_VERSION, type StructureChunk } from "./chunk.service.ts";
 import { ServiceUnavailableError } from "./redis.service.ts";
 
 dotenv.config();
 
-// CHROMA_API_KEY set -> Chroma Cloud. Otherwise a local/self-hosted server at CHROMA_URL.
+
 const cloudApiKey = process.env.CHROMA_API_KEY;
 const usingCloud = Boolean(cloudApiKey);
 
@@ -81,9 +80,11 @@ const findCollection = async (owner: string, repo: string): Promise<Collection |
   }
 };
 
-export type EmbeddedChunk = Chunk & { embedding: number[] };
-
 export type EmbeddedStructureChunk = StructureChunk & { embedding: number[] };
+
+// Identifies how an index was built. A different version means the stored chunks and
+// vectors are incompatible with the current chunker or embedding model.
+export const indexVersionFor = (model: string) => `chunker-${CHUNKER_VERSION}/${model}`;
 
 export type RepoIndex = {
   owner: string;
@@ -91,12 +92,109 @@ export type RepoIndex = {
   repourl: string;
   model: string;
   files: number;
-  chunks: (EmbeddedChunk | EmbeddedStructureChunk)[];
+  chunks: EmbeddedStructureChunk[];
+  // The commit the index reflects, and each file's git blob SHA at that commit. Stored so a
+  // later run can re-index only the files whose content changed.
+  commitSha?: string;
+  fileShas?: Map<string, string>;
 };
+
+// Module specifiers mentioned by a chunk's imports, e.g. "react|./utils.ts".
+// Stored on the chunk so dependency expansion can follow them later.
+const DEPENDENCY_QUOTED = /["']([^"']+)["']/g;
+
+const dependencySpecifiers = (imports: string[], { maxItems = 40, maxChars = 2_000 } = {}): string =>
+  [...new Set(
+    imports.flatMap((statement) => {
+      // Older chunkers stored whole import statements; the current one stores the specifiers.
+      const quoted = [...statement.matchAll(DEPENDENCY_QUOTED)].map((match) => match[1] ?? "").filter(Boolean);
+      return quoted.length > 0 ? quoted : [statement.trim()].filter(Boolean);
+    }),
+  )]
+    .slice(0, maxItems)
+    .join("|")
+    .slice(0, maxChars);
 
 // Replaces the repo's collection with a fresh one. The collection is marked
 // complete only after every chunk is written, so a run that dies half-way is
 // never mistaken for a finished index.
+const corpusCache = new Map<string, { chunks: ChunkRecord[]; expiresAt: number }>();
+const CORPUS_CACHE_TTL_MS = 5 * 60 * 1000;
+
+const WRITE_BATCH_SIZE = 100;
+
+// Every import of a file, uncapped, stored once on the file's first chunk. The dependency graph
+// reads it; `dependencies` (capped, on every chunk) stays what retrieval uses.
+const FILE_IMPORTS_MAX_CHARS = 20_000;
+
+const upsertChunks = async (collection: Collection, index: RepoIndex) => {
+  const firstChunkOfFile = new Set<string>();
+  const seenFiles = new Set<string>();
+  for (const chunk of index.chunks) {
+    if (!seenFiles.has(chunk.path)) {
+      seenFiles.add(chunk.path);
+      firstChunkOfFile.add(chunk.id);
+    }
+  }
+  for (let i = 0; i < index.chunks.length; i += WRITE_BATCH_SIZE) {
+    const batch = index.chunks.slice(i, i + WRITE_BATCH_SIZE);
+    await withTimeout(
+      collection.upsert({
+        ids: batch.map((c) => c.id),
+        embeddings: batch.map((c) => c.embedding),
+        documents: batch.map((c) => c.content),
+        metadatas: batch.map((c) => ({
+          path: c.path,
+          startLine: c.startLine,
+          endLine: c.endLine,
+          ...(typeof c.metadata.part === "number" ? { part: c.metadata.part, parts: c.metadata.parts ?? 1 } : {}),
+          scope: c.metadata.scope,
+          chunkType: c.metadata.type,
+          symbols: c.metadata.symbols.join(","),
+          parentSymbol: c.metadata.parentSymbol || "",
+          language: c.metadata.language,
+          dependencies: dependencySpecifiers(c.metadata.imports.filter((spec) => !spec.startsWith("?"))),
+          ...(firstChunkOfFile.has(c.id)
+            ? { fileImports: dependencySpecifiers(c.metadata.imports, { maxItems: Infinity, maxChars: FILE_IMPORTS_MAX_CHARS }) }
+            : {}),
+          blobSha: index.fileShas?.get(c.path) ?? "",
+        })),
+      }),
+      60_000,
+      "Chroma upsert",
+    );
+  }
+};
+
+// Marks the collection as a complete index of `index` (Chroma replaces the whole metadata).
+const markComplete = (collection: Collection, index: RepoIndex, chunks: number) =>
+  withTimeout(
+    collection.modify({
+      metadata: {
+        owner: index.owner,
+        repo: index.repo,
+        repourl: index.repourl,
+        model: index.model,
+        files: index.files,
+        chunks,
+        indexedAt: new Date().toISOString(),
+        indexVersion: indexVersionFor(index.model),
+        commitSha: index.commitSha ?? "",
+        complete: true,
+      },
+    }),
+    30_000,
+    "Chroma modify",
+  );
+
+// Drops a repo's collection so the next indexing run rebuilds it from scratch (a chunker change
+// that did not bump CHUNKER_VERSION would otherwise be skipped as "no files changed").
+export const deleteIndex = async (owner: string, repo: string): Promise<void> => {
+  const name = collectionNameFor(owner, repo);
+  if (await findCollection(owner, repo)) await withTimeout(client.deleteCollection({ name }), 30_000, "Chroma deleteCollection");
+  corpusCache.delete(name);
+};
+
 export const saveIndex = async (index: RepoIndex): Promise<string> => {
   const name = collectionNameFor(index.owner, index.repo);
 
@@ -115,59 +213,88 @@ export const saveIndex = async (index: RepoIndex): Promise<string> => {
     "Chroma createCollection",
   );
 
-  const BATCH_SIZE = 100;
-  for (let i = 0; i < index.chunks.length; i += BATCH_SIZE) {
-    const batch = index.chunks.slice(i, i + BATCH_SIZE);
-    await withTimeout(
-      collection.upsert({
-        ids: batch.map((c) => c.id),
-        embeddings: batch.map((c) => c.embedding),
-        documents: batch.map((c) => c.content),
-        metadatas: batch.map((c) => {
-          const base = {
-            path: c.path,
-            startLine: c.startLine,
-            endLine: c.endLine,
-          };
-          if ("metadata" in c && c.metadata) {
-            return {
-              ...base,
-              scope: c.metadata.scope,
-              chunkType: c.metadata.type,
-              symbols: c.metadata.symbols.join(","),
-              parentSymbol: c.metadata.parentSymbol || "",
-              language: c.metadata.language,
-            };
-          }
-          return base;
-        }),
-      }),
-      60_000,
-      "Chroma upsert",
-    );
-  }
-
-  await withTimeout(
-    collection.modify({
-      metadata: {
-        owner: index.owner,
-        repo: index.repo,
-        repourl: index.repourl,
-        model: index.model,
-        files: index.files,
-        chunks: index.chunks.length,
-        indexedAt: new Date().toISOString(),
-        complete: true,
-      },
-    }),
-    30_000,
-    "Chroma modify",
-  );
+  await upsertChunks(collection, index);
+  await markComplete(collection, index, index.chunks.length);
+  corpusCache.delete(name);
 
   return name;
 };
 
-export type IndexInfo = { files: number; chunks: number; indexedAt: string | null };
+export type IndexedFiles = {
+  commitSha: string | null;
+  // path -> blob SHA at indexing time and the ids of the file's chunks
+  files: Map<string, { sha: string; ids: string[] }>;
+};
+
+// What a complete, current-version index holds per file, or null when there is nothing to
+// update incrementally (no index, a half-written one, an older chunker/model, or an index
+// built before blob SHAs were recorded).
+export const getIndexedFiles = async (owner: string, repo: string, model: string): Promise<IndexedFiles | null> => {
+  const collection = await findCollection(owner, repo);
+  const metadata = collection?.metadata;
+  if (!collection || metadata?.complete !== true || metadata.indexVersion !== indexVersionFor(model)) return null;
+
+  const PAGE = 1000;
+  const files = new Map<string, { sha: string; ids: string[] }>();
+  for (let offset = 0; ; offset += PAGE) {
+    const result = await withTimeout(
+      collection.get({ limit: PAGE, offset, include: ["metadatas"] }),
+      30_000,
+      "Chroma get",
+    );
+    for (const [i, id] of result.ids.entries()) {
+      const chunk = asMetadata(result.metadatas[i]);
+      const filePath = asText(chunk.path);
+      const sha = asText(chunk.blobSha);
+      if (!filePath) continue;
+      if (!sha) return null;
+      const entry = files.get(filePath) ?? { sha, ids: [] };
+      entry.ids.push(id);
+      files.set(filePath, entry);
+    }
+    if (result.ids.length < PAGE) break;
+  }
+
+  return { commitSha: asText(metadata.commitSha), files };
+};
+
+// Updates a complete index in place: writes the re-indexed files' chunks, then deletes
+// `staleIds` (old chunks of changed or removed files) that the new chunks didn't overwrite.
+// New chunks are written first, so a search during the update never misses a file.
+export const updateIndex = async (
+  index: RepoIndex,
+  staleIds: string[],
+): Promise<{ collection: string; chunks: number }> => {
+  const name = collectionNameFor(index.owner, index.repo);
+  const collection = await findCollection(index.owner, index.repo);
+  if (!collection) throw new Error(`Collection "${name}" disappeared during the update.`);
+
+  await upsertChunks(collection, index);
+
+  const written = new Set(index.chunks.map((chunk) => chunk.id));
+  const toDelete = staleIds.filter((id) => !written.has(id));
+  for (let i = 0; i < toDelete.length; i += WRITE_BATCH_SIZE) {
+    await withTimeout(
+      collection.delete({ ids: toDelete.slice(i, i + WRITE_BATCH_SIZE) }),
+      60_000,
+      "Chroma delete",
+    );
+  }
+
+  const total = await withTimeout(collection.count(), 30_000, "Chroma count");
+  await markComplete(collection, index, total);
+  corpusCache.delete(name);
+
+  return { collection: name, chunks: total };
+};
+
+export type IndexInfo = {
+  files: number;
+  chunks: number;
+  indexedAt: string | null;
+  indexVersion: string | null;
+  commitSha: string | null;
+};
 
 // Details of a completed index, or null if the repo hasn't been fully indexed.
 export const getIndexInfo = async (owner: string, repo: string): Promise<IndexInfo | null> => {
@@ -179,6 +306,8 @@ export const getIndexInfo = async (owner: string, repo: string): Promise<IndexIn
     files: Number(metadata.files ?? 0),
     chunks: Number(metadata.chunks ?? 0),
     indexedAt: typeof metadata.indexedAt === "string" ? metadata.indexedAt : null,
+    indexVersion: typeof metadata.indexVersion === "string" ? metadata.indexVersion : null,
+    commitSha: typeof metadata.commitSha === "string" && metadata.commitSha ? metadata.commitSha : null,
   };
 };
 
@@ -304,6 +433,61 @@ export const getRepoStats = async (owner: string, repo: string): Promise<RepoSta
   };
 };
 
+export type StoredChunk = {
+  id: string;
+  path: string;
+  startLine: number;
+  endLine: number;
+  scope: string | null;
+  chunkType: string | null;
+  symbols: string[];
+  parentSymbol: string | null;
+  language: string | null;
+  content: string;
+};
+
+export type ChunkPage = { total: number; chunks: StoredChunk[] };
+
+// One page of the chunks stored for a repo, with their metadata. Returns null if
+// the repo has never been indexed.
+export const listChunks = async (
+  owner: string,
+  repo: string,
+  limit = 50,
+  offset = 0,
+): Promise<ChunkPage | null> => {
+  const collection = await findCollection(owner, repo);
+  if (!collection) return null;
+
+  const result = await withTimeout(
+    collection.get({ limit, offset, include: ["metadatas", "documents"] }),
+    30_000,
+    "Chroma get",
+  );
+
+  const chunks = result.ids.map((id, i) => {
+    const metadata = (result.metadatas[i] ?? {}) as Record<string, unknown>;
+    const rawSymbols = typeof metadata.symbols === "string" ? metadata.symbols : "";
+
+    return {
+      id,
+      path: String(metadata.path ?? ""),
+      startLine: Number(metadata.startLine ?? 0),
+      endLine: Number(metadata.endLine ?? 0),
+      scope: typeof metadata.scope === "string" ? metadata.scope : null,
+      chunkType: typeof metadata.chunkType === "string" ? metadata.chunkType : null,
+      symbols: rawSymbols ? rawSymbols.split(",") : [],
+      parentSymbol:
+        typeof metadata.parentSymbol === "string" && metadata.parentSymbol ? metadata.parentSymbol : null,
+      language: typeof metadata.language === "string" ? metadata.language : null,
+      content: result.documents[i] ?? "",
+    };
+  });
+
+  const total = Number(collection.metadata?.chunks ?? 0) || chunks.length;
+  return { total, chunks };
+};
+
 export type SearchHit = {
   id: string;
   path: string;
@@ -313,13 +497,67 @@ export type SearchHit = {
   score: number; // similarity, higher is closer (1 - cosine distance)
 };
 
-// Similarity search against an indexed repo using a pre-computed query embedding.
-export const searchIndex = async (
+// A retrieval hit plus the metadata the hybrid pipeline needs.
+export type ChunkRecord = SearchHit & {
+  scope: string | null;
+  chunkType: string | null;
+  symbols: string[];
+  parentSymbol: string | null;
+  language: string | null;
+  dependencies: string[];
+  // Every import of the file (set on its first chunk only).
+  fileImports: string[];
+  // Set when the chunk is one part of a declaration too large for a single chunk.
+  part?: number;
+  parts?: number;
+};
+
+const asMetadata = (value: unknown): Record<string, unknown> =>
+  value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
+
+const asText = (value: unknown): string | null =>
+  typeof value === "string" && value.length > 0 ? value : null;
+
+const toChunkRecord = (
+  id: string,
+  content: string,
+  metadataValue: unknown,
+  score: number,
+): ChunkRecord => {
+  const metadata = asMetadata(metadataValue);
+  const rawSymbols = asText(metadata.symbols) ?? "";
+  const rawDependencies = asText(metadata.dependencies) ?? "";
+  const rawFileImports = asText(metadata.fileImports) ?? "";
+
+  return {
+    id,
+    path: asText(metadata.path) ?? "",
+    startLine: Number(metadata.startLine ?? 0),
+    endLine: Number(metadata.endLine ?? 0),
+    content,
+    score,
+    scope: asText(metadata.scope),
+    chunkType: asText(metadata.chunkType),
+    symbols: rawSymbols ? rawSymbols.split(",").filter(Boolean) : [],
+    parentSymbol: asText(metadata.parentSymbol),
+    language: asText(metadata.language),
+    dependencies: rawDependencies ? rawDependencies.split("|").filter(Boolean) : [],
+    fileImports: rawFileImports ? rawFileImports.split("|").filter(Boolean) : [],
+    ...(typeof metadata.part === "number" && typeof metadata.parts === "number"
+      ? { part: metadata.part, parts: metadata.parts }
+      : {}),
+  };
+};
+
+// Semantic candidates with full metadata. Used by the hybrid retrieval pipeline.
+export const queryChunks = async (
   owner: string,
   repo: string,
   queryEmbedding: number[],
-  topK = 8,
-): Promise<SearchHit[]> => {
+  topK = 20,
+): Promise<ChunkRecord[]> => {
   const collection = await findCollection(owner, repo);
   if (!collection) return [];
 
@@ -338,15 +576,84 @@ export const searchIndex = async (
   const metadatas = result.metadatas[0] ?? [];
   const distances = result.distances?.[0] ?? [];
 
-  return ids.map((id, i) => {
-    const metadata = (metadatas[i] ?? {}) as Record<string, unknown>;
-    return {
-      id,
-      path: String(metadata.path ?? ""),
-      startLine: Number(metadata.startLine ?? 0),
-      endLine: Number(metadata.endLine ?? 0),
-      content: documents[i] ?? "",
-      score: 1 - (distances[i] ?? 1),
-    };
-  });
+  return ids.map((id, i) =>
+    toChunkRecord(id, documents[i] ?? "", metadatas[i], 1 - (distances[i] ?? 1)),
+  );
 };
+
+// The repo's chunks (capped) for corpus-level scoring such as BM25. Cached
+// briefly so a burst of questions doesn't re-download the whole collection.
+export const getCorpusChunks = async (
+  owner: string,
+  repo: string,
+  limit = 5_000,
+): Promise<ChunkRecord[]> => {
+  const key = collectionNameFor(owner, repo);
+  const cached = corpusCache.get(key);
+  if (cached && cached.expiresAt > Date.now()) return cached.chunks;
+
+  const collection = await findCollection(owner, repo);
+  if (!collection) return [];
+
+  const PAGE = 500;
+  const chunks: ChunkRecord[] = [];
+
+  for (let offset = 0; offset < limit; offset += PAGE) {
+    const pageSize = Math.min(PAGE, limit - offset);
+    const result = await withTimeout(
+      collection.get({
+        limit: pageSize,
+        offset,
+        include: ["documents", "metadatas"],
+      }),
+      30_000,
+      "Chroma corpus get",
+    );
+
+    result.ids.forEach((id, i) => {
+      chunks.push(toChunkRecord(id, result.documents[i] ?? "", result.metadatas[i], 0));
+    });
+
+    if (result.ids.length < pageSize) break;
+  }
+
+  corpusCache.set(key, { chunks, expiresAt: Date.now() + CORPUS_CACHE_TTL_MS });
+  return chunks;
+};
+
+// Stored vectors for specific chunks, so every retrieval candidate (including ones found only
+// by keyword search) can be scored with exact cosine similarity.
+export const getChunkEmbeddings = async (
+  owner: string,
+  repo: string,
+  ids: string[],
+): Promise<Map<string, number[]>> => {
+  const vectors = new Map<string, number[]>();
+  const unique = [...new Set(ids)];
+  if (unique.length === 0) return vectors;
+
+  const collection = await findCollection(owner, repo);
+  if (!collection) return vectors;
+
+  const PAGE = 200;
+  for (let i = 0; i < unique.length; i += PAGE) {
+    const result = await withTimeout(
+      collection.get({ ids: unique.slice(i, i + PAGE), include: ["embeddings"] }),
+      30_000,
+      "Chroma embeddings get",
+    );
+    result.ids.forEach((id, index) => {
+      const embedding = result.embeddings?.[index];
+      if (embedding) vectors.set(id, Array.from(embedding as ArrayLike<number>));
+    });
+  }
+  return vectors;
+};
+
+// The production retrieval store: one indexed repository in Chroma.
+export const chromaRetrievalStore = (owner: string, repo: string) => ({
+  key: collectionNameFor(owner, repo),
+  vectorSearch: (embedding: number[], k: number) => queryChunks(owner, repo, embedding, k),
+  corpus: (limit: number) => getCorpusChunks(owner, repo, limit),
+  embeddings: (ids: string[]) => getChunkEmbeddings(owner, repo, ids),
+});

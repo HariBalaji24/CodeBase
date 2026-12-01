@@ -43,3 +43,6 @@ next-env.d.ts
 
 # embedded repository indexes
 /data
+
+# offline evaluation embedding cache
+eval/results/cache/

@@ -9,6 +9,10 @@ services:
     buildCommand: npm install
     startCommand: npm start
     envVars:
+      # Jobs run on codebase-worker. Without this the API also takes jobs, and chunking /
+      # embedding on the API's tiny free-tier CPU stalls every HTTP request meanwhile.
+      - key: RUN_WORKER
+        value: "false"
       - key: REDIS_URL
         sync: false
       - key: CHROMA_API_KEY
@@ -21,8 +25,10 @@ services:
         sync: false
       - key: GROQ_API_KEY
         sync: false
+      - key: OPENROUTER_API_KEY
+        sync: false
       - key: EMBEDDING_MODEL
-        value: Xenova/all-MiniLM-L6-v2
+        value: Xenova/bge-small-en-v1.5
       - key: BULLBOARD_USER
         sync: false
       - key: BULLBOARD_PASSWORD
@@ -31,7 +37,19 @@ services:
         sync: false
       - key: DATABASE_URL
         sync: false
+      # Your Vercel URL, no trailing slash (comma-separate to allow several). Used for CORS and the post-OAuth redirect.
       - key: FRONTEND_URL
+        value: https://code-base-xi.vercel.app
+      # This service's public URL. OAuth redirect URIs are built from it.
+      - key: BACKEND_URL
+        value: https://codebase-j49t.onrender.com
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: GITHUB_CLIENT_ID
+        sync: false
+      - key: GITHUB_CLIENT_SECRET
         sync: false
 
   # Background worker - downloads repo zips, chunks, embeds and writes to Chroma.
@@ -55,4 +73,4 @@ services:
       - key: GITHUB_TOKEN
         sync: false
       - key: EMBEDDING_MODEL
-        value: Xenova/all-MiniLM-L6-v2
+        value: Xenova/bge-small-en-v1.5

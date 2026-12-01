@@ -1,0 +1,15 @@
+
+> backend@1.0.0 reindex
+> tsx eval/reindex.ts --fresh kennynguyen1603/nest-next-starter
+
+◇ injected env (15) from .env // tip: ⌘ multiple files { path: ['.env.local', '.env'] }
+◇ injected env (0) from .env // tip: ⌘ override existing { override: true }
+◇ injected env (0) from .env // tip: ⌘ enable debugging { debug: true }
+[worker] kennynguyen1603__nest-next-starter: Started (attempt 1)
+[worker] kennynguyen1603__nest-next-starter: Commit 8f536f1: 523 indexable files
+[worker] kennynguyen1603__nest-next-starter: Downloaded repository archive (918 KB)
+[worker] kennynguyen1603__nest-next-starter: Extracted 523 source files
+[worker] kennynguyen1603__nest-next-starter: Split 521 files into 1639 chunks
+[worker] kennynguyen1603__nest-next-starter: Embedded 1639 chunks
+[worker] kennynguyen1603__nest-next-starter: Saved 1639 chunks to Chroma collection "repo__kennynguyen1603__nest-next-starter"
+kennynguyen1603/nest-next-starter: 523 files, 1639 chunks in 732 s

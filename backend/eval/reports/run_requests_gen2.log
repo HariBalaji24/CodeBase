@@ -1,0 +1,55 @@
+
+> backend@1.0.0 bench
+> tsx eval/benchmark.ts psf requests
+
+◇ injected env (0) from .env // tip: ◈ encrypted .env [www.dotenvx.com]
+◇ injected env (0) from .env // tip: ◈ encrypted .env [www.dotenvx.com]
+◇ injected env (0) from .env // tip: ⌘ suppress logs { quiet: true }
+psf/requests: 649 chunks, 30 questions, LLM on
+  [1/30] L1  2495 ms  Find the function merge_setting
+[llm] groq:openai/gpt-oss-20b failed, switching to the next model: The LLM provider's rate limit was reached. (Rate limit reached for model `openai/gpt-oss-20b` service tier `on_demand` on tokens per minute (TPM): Limit 8000, Used 4299, Requested 4513. Please try again in 6.09s. Need more tokens? Upgrade to Dev Tier today at https://console.groq.com/settings/billing)
+[llm] answered by groq:openai/gpt-oss-120b
+  [2/30] L2  1129 ms  Where is get_netrc_auth defined?
+[llm] groq:openai/gpt-oss-120b failed, switching to the next model: The LLM provider's rate limit was reached. (Rate limit reached for model `openai/gpt-oss-120b` service tier `on_demand` on tokens per minute (TPM): Limit 8000, Used 3768, Requested 5660. Please try again in 10.71s. Need more tokens? Upgrade to Dev Tier today at https://console.groq.com/settings/billing)
+[llm] answered by groq:qwen/qwen3.8-27b
+  [3/30] L3  1379 ms  Show me the raise_for_status method of Response
+[llm] groq:qwen/qwen3.8-27b failed, switching to the next model: The LLM provider's rate limit was reached. (Rate limit reached for model `qwen/qwen3.8-27b` service tier `on_demand` on input tokens per minute (ITPM): Limit 7000, Used 5256, Requested 4832. Please try again in 26.468571428s. Need more tokens? Upgrade to Dev Tier today at https://console.groq.com/settings/billing)
+[llm] openrouter:cohere/north-mini-code:free failed, switching to the next model: LLM request failed (404): cohere/north-mini-code:free is no longer available on OpenRouter: no provider serves this model anymore. See available models at https://openrouter.ai/models
+[llm] answered by openrouter:nvidia/nemotron-3.5-super-vl:free
+  [4/30] L4  5558 ms  Find the CaseInsensitiveDict class
+  [5/30] L5  2363 ms  Where is the default User-Agent string built?
+[llm] openrouter:nvidia/nemotron-3.5-super-vl:free failed, switching to the next model: read ECONNRESET
+[llm] answered by openrouter:recursive/flint-v1.0:free
+  [6/30] P1  1413525 ms  How does requests combine session defaults with the options 
+  [7/30] P2  858 ms  Which function reads credentials from the user's .netrc file
+[llm] groq:openai/gpt-oss-20b failed, switching to the next model: The LLM provider's rate limit was reached. (Rate limit reached for model `openai/gpt-oss-20b` service tier `on_demand` on tokens per minute (TPM): Limit 8000, Used 4063, Requested 6684. Please try again in 20.6025s. Need more tokens? Upgrade to Dev Tier today at https://console.groq.com/settings/billing)
+[llm] answered by groq:openai/gpt-oss-120b
+  [8/30] P3  1521 ms  How do I get an exception when the server replies with an er
+[llm] groq:openai/gpt-oss-120b failed, switching to the next model: The LLM provider's rate limit was reached. (Rate limit reached for model `openai/gpt-oss-120b` service tier `on_demand` on tokens per minute (TPM): Limit 8000, Used 6149, Requested 7495. Please try again in 42.33s. Need more tokens? Upgrade to Dev Tier today at https://console.groq.com/settings/billing)
+[llm] 413 from groq:qwen/qwen3.8-27b, shrinking the largest message and retrying (attempt 1/2): Request too large for model `qwen/qwen3.8-27b` service tier `on_demand` on input tokens per minute (ITPM): Limit 7000, Requested 7483, please reduce your message size and try again. Need more tokens? Upgrade to Dev Tier today at https://console.groq.com/settings/billing
+[llm] answered by groq:qwen/qwen3.8-27b
+  [9/30] P4  1656 ms  Which dictionary type makes header lookups ignore capitalisa
+[context] budget of 16000 chars dropped 4 chunk(s): src/requests/adapters.py:122-155, src/requests/sessions.py:487-509, src/requests/sessions.py:610-618, src/requests/cookies.py:31-58
+[llm] 413 from groq:qwen/qwen3.8-27b, shrinking the largest message and retrying (attempt 1/2): Request too large for model `qwen/qwen3.8-27b` service tier `on_demand` on input tokens per minute (ITPM): Limit 7000, Requested 7799, please reduce your message size and try again. Need more tokens? Upgrade to Dev Tier today at https://console.groq.com/settings/billing
+[llm] groq:qwen/qwen3.8-27b failed, switching to the next model: The LLM provider's rate limit was reached. (Rate limit reached for model `qwen/qwen3.8-27b` service tier `on_demand` on input tokens per minute (ITPM): Limit 7000, Used 5546, Requested 6382. Please try again in 42.239999999s. Need more tokens? Upgrade to Dev Tier today at https://console.groq.com/settings/billing)
+[llm] openrouter:cohere/north-mini-code:free failed, switching to the next model: LLM request failed (404): cohere/north-mini-code:free is no longer available on OpenRouter: no provider serves this model anymore. See available models at https://openrouter.ai/models
+[llm] answered by openrouter:nvidia/nemotron-3.5-super-vl:free
+  [10/30] P5  7907 ms  What identifies the client to the server by default in the U
+  [11/30] P6  36339 ms  How does a streamed response get read in chunks?
+[context] budget of 16000 chars dropped 2 chunk(s): src/requests/sessions.py:395-440, src/requests/help.py:67-123
+  [12/30] H1  2575 ms  How does requests verify SSL certificates?
+[context] budget of 16000 chars dropped 10 chunk(s): src/requests/api.py:49-71, src/requests/models.py:853-913, src/requests/models.py:732-763, src/requests/cookies.py:135-150, src/requests/models.py:752-810, src/requests/api.py:102-114, src/requests/api.py:24-38, src/requests/auth.py:1-31, src/requests/api.py:74-87, src/requests/api.py:117-134
+[llm] groq:openai/gpt-oss-20b failed, switching to the next model: The LLM provider's rate limit was reached. (Rate limit reached for model `openai/gpt-oss-20b` service tier `on_demand` on tokens per minute (TPM): Limit 8000, Used 7424, Requested 7461. Please try again in 51.637499999s. Need more tokens? Upgrade to Dev Tier today at https://console.groq.com/settings/billing)
+[llm] answered by groq:openai/gpt-oss-120b
+  [13/30] M1  4785 ms  Explain the complete flow of a request that gets redirected,
+[llm] groq:openai/gpt-oss-120b failed, switching to the next model: The LLM provider's rate limit was reached. (Rate limit reached for model `openai/gpt-oss-120b` service tier `on_demand` on tokens per minute (TPM): Limit 8000, Used 7448, Requested 7125. Please try again in 49.2975s. Need more tokens? Upgrade to Dev Tier today at https://console.groq.com/settings/billing)
+[llm] 413 from groq:qwen/qwen3.8-27b, shrinking the largest message and retrying (attempt 1/2): Request too large for model `qwen/qwen3.8-27b` service tier `on_demand` on input tokens per minute (ITPM): Limit 7000, Requested 7122, please reduce your message size and try again. Need more tokens? Upgrade to Dev Tier today at https://console.groq.com/settings/billing
+[llm] answered by groq:qwen/qwen3.8-27b
+  [14/30] M2  1832 ms  How is the Authorization header removed when a redirect goes
+[context] budget of 16000 chars dropped 1 chunk(s): src/requests/sessions.py:501-555
+[llm] 413 from groq:qwen/qwen3.8-27b, shrinking the largest message and retrying (attempt 1/2): Request too large for model `qwen/qwen3.8-27b` service tier `on_demand` on input tokens per minute (ITPM): Limit 7000, Requested 7927, please reduce your message size and try again. Need more tokens? Upgrade to Dev Tier today at https://console.groq.com/settings/billing
+[llm] groq:qwen/qwen3.8-27b failed, switching to the next model: The LLM provider's rate limit was reached. (Rate limit reached for model `qwen/qwen3.8-27b` service tier `on_demand` on input tokens per minute (ITPM): Limit 7000, Used 5172, Requested 6453. Please try again in 39.642857142s. Need more tokens? Upgrade to Dev Tier today at https://console.groq.com/settings/billing)
+[llm] openrouter:cohere/north-mini-code:free failed, switching to the next model: LLM request failed (404): cohere/north-mini-code:free is no longer available on OpenRouter: no provider serves this model anymore. See available models at https://openrouter.ai/models
+[llm] answered by openrouter:nvidia/nemotron-3.5-super-vl:free
+  [15/30] M3  22972 ms  How do proxy settings from environment variables end up bein
+[llm] openrouter:nvidia/nemotron-3.5-super-vl:free failed, switching to the next model: read ECONNRESET

@@ -1,197 +1,291 @@
 import type { SearchHit } from "./vectorstore.service.ts";
-import { searchIndex } from "./vectorstore.service.ts";
-import { embedQuery } from "./embedding.service.ts";
+import { chromaRetrievalStore } from "./vectorstore.service.ts";
+import { embedQueries } from "./embedding.service.ts";
+import { retrieveTopChunks, type RetrievalMode, type RetrieveOptions } from "./retrieval.service.ts";
 
+/* =========================================================================
+   GROUND TRUTH
+========================================================================= */
+
+// A relevant location: a file, optionally narrowed to the chunk containing `anchor`
+// (a string from the answer code, e.g. "readBearer(req)"), so "found the right file"
+// and "found the right code" can be told apart.
+export type RelevantTarget = { path: string; anchor?: string };
 
 export type GroundTruthItem = {
   query: string;
-  relevantPaths: string[]; // file paths that should be retrieved
+  relevant?: RelevantTarget[];
+  // Older formats, still accepted:
+  relevantPaths?: string[];
+  relevantChunkIds?: string[];
+  // Optional reference answer for text-overlap metrics.
+  reference?: string;
 };
+
+export type RankedChunk = { id: string; path: string; content: string };
+
+const targetsOf = (item: GroundTruthItem): RelevantTarget[] => {
+  if (item.relevant?.length) return item.relevant;
+  if (item.relevantPaths?.length) return item.relevantPaths.map((path) => ({ path }));
+  return [];
+};
+
+/* =========================================================================
+   RANKING METRICS (one query)
+========================================================================= */
+
+export type QueryScores = {
+  precisionAtK: Record<number, number>;
+  recallAtK: Record<number, number>;
+  fileRecallAtK: Record<number, number>;
+  f1AtK: Record<number, number>;
+  hitRateAtK: Record<number, number>;
+  ndcgAtK: Record<number, number>;
+  mrr: number;
+  averagePrecision: number;
+  firstRelevantRank: number | null;
+};
+
+/*
+ * Definitions (K = number of chunks considered, at most what was retrieved):
+ *   precision@K   share of the top-K chunks that are relevant (what the LLM reads)
+ *   recall@K      share of relevant targets covered by a relevant chunk in the top K
+ *   fileRecall@K  share of relevant files with any chunk in the top K (ignores anchors)
+ *   hitRate@K     1 if any relevant chunk is in the top K
+ *   nDCG@K        binary gains; a chunk only gains when it covers a target not covered yet,
+ *                 so repeating the same file is not rewarded
+ *   MRR           1 / rank of the first relevant chunk
+ *   AP            mean over targets of precision at the rank where each is first covered
+ */
+export function scoreRanking(ranked: RankedChunk[], item: GroundTruthItem, kValues: number[]): QueryScores {
+  const targets = targetsOf(item);
+  const chunkIds = [...new Set(item.relevantChunkIds ?? [])];
+  const targetCount = targets.length || chunkIds.length || 1;
+
+  // Which targets a chunk covers.
+  const covers = (chunk: RankedChunk): number[] => {
+    if (targets.length === 0) {
+      const index = chunkIds.indexOf(chunk.id);
+      return index === -1 ? [] : [index];
+    }
+    const hits: number[] = [];
+    targets.forEach((target, index) => {
+      if (chunk.path !== target.path) return;
+      if (target.anchor && !chunk.content.includes(target.anchor)) return;
+      hits.push(index);
+    });
+    return hits;
+  };
+  const relevant = ranked.map((chunk) => covers(chunk).length > 0);
+  const relevantPaths = new Set(targets.map((target) => target.path));
+
+  const at = (k: number) => {
+    const top = ranked.slice(0, k);
+    const covered = new Set<number>();
+    top.forEach((chunk) => covers(chunk).forEach((index) => covered.add(index)));
+    const files = new Set(top.filter((chunk) => relevantPaths.has(chunk.path)).map((chunk) => chunk.path));
+    const precision = top.filter((_, index) => relevant[index]).length / k;
+    const recall = covered.size / targetCount;
+    const fileRecall = relevantPaths.size === 0 ? recall : files.size / relevantPaths.size;
+
+    let dcg = 0;
+    const credited = new Set<number>();
+    top.forEach((chunk, index) => {
+      const fresh = covers(chunk).filter((target) => !credited.has(target));
+      if (fresh.length > 0) {
+        fresh.forEach((target) => credited.add(target));
+        dcg += 1 / Math.log2(index + 2);
+      }
+    });
+    let idcg = 0;
+    for (let i = 0; i < Math.min(targetCount, k); i += 1) idcg += 1 / Math.log2(i + 2);
+
+    return {
+      precision,
+      recall,
+      fileRecall,
+      f1: precision + recall === 0 ? 0 : (2 * precision * recall) / (precision + recall),
+      hit: covered.size > 0 ? 1 : 0,
+      ndcg: idcg === 0 ? 0 : dcg / idcg,
+    };
+  };
+
+  const firstIndex = relevant.findIndex(Boolean);
+  let apSum = 0;
+  const seen = new Set<number>();
+  ranked.forEach((chunk, index) => {
+    const fresh = covers(chunk).filter((target) => !seen.has(target));
+    if (fresh.length === 0) return;
+    fresh.forEach((target) => seen.add(target));
+    apSum += seen.size / (index + 1);
+  });
+
+  const result: QueryScores = {
+    precisionAtK: {},
+    recallAtK: {},
+    fileRecallAtK: {},
+    f1AtK: {},
+    hitRateAtK: {},
+    ndcgAtK: {},
+    mrr: firstIndex === -1 ? 0 : 1 / (firstIndex + 1),
+    averagePrecision: apSum / targetCount,
+    firstRelevantRank: firstIndex === -1 ? null : firstIndex + 1,
+  };
+  for (const k of kValues) {
+    const scores = at(k);
+    result.precisionAtK[k] = scores.precision;
+    result.recallAtK[k] = scores.recall;
+    result.fileRecallAtK[k] = scores.fileRecall;
+    result.f1AtK[k] = scores.f1;
+    result.hitRateAtK[k] = scores.hit;
+    result.ndcgAtK[k] = scores.ndcg;
+  }
+  return result;
+}
+
+/* =========================================================================
+   AGGREGATION
+========================================================================= */
 
 export type RetrievalMetrics = {
   precisionAtK: Record<number, number>;
   recallAtK: Record<number, number>;
-  mrr: number;
+  fileRecallAtK: Record<number, number>;
+  f1AtK: Record<number, number>;
+  hitRateAtK: Record<number, number>;
   ndcgAtK: Record<number, number>;
+  mrr: number;
+  map: number;
   meanPrecision: number;
   meanRecall: number;
+  latencyMs: { p50: number; p95: number; mean: number };
+  evaluatedQueries: number;
 };
 
-const DEFAULT_K_VALUES = [1, 3, 5, 10];
-
-function computePrecisionAtK(retrieved: string[], relevant: Set<string>, k: number): number {
-  const topK = retrieved.slice(0, k);
-  if (topK.length === 0) return 0;
-  const hits = topK.filter((id) => relevant.has(id)).length;
-  return hits / k;
-}
-
-function computeRecallAtK(retrieved: string[], relevant: Set<string>, k: number): number {
-  if (relevant.size === 0) return 1;
-  const topK = retrieved.slice(0, k);
-  const hits = topK.filter((id) => relevant.has(id)).length;
-  return hits / relevant.size;
-}
-
-function computeMRR(retrieved: string[], relevant: Set<string>): number {
-  for (let i = 0; i < retrieved.length; i++) {
-    const id = retrieved[i];
-    if (id !== undefined && relevant.has(id)) return 1 / (i + 1);
-  }
-  return 0;
-}
-
-function computeDCG(retrieved: string[], relevant: Set<string>, k: number): number {
-  let dcg = 0;
-  for (let i = 0; i < Math.min(k, retrieved.length); i++) {
-    const id = retrieved[i];
-    const rel = id !== undefined && relevant.has(id) ? 1 : 0;
-    dcg += rel / Math.log2(i + 2);
-  }
-  return dcg;
-}
-
-function computeNDCGAtK(retrieved: string[], relevant: Set<string>, k: number): number {
-  const dcg = computeDCG(retrieved, relevant, k);
-  const idealRetrieved = [...relevant].slice(0, k);
-  const idcg = computeDCG(idealRetrieved, relevant, k);
-  return idcg === 0 ? 0 : dcg / idcg;
-}
-
 const average = (values: number[]): number =>
-  values.length === 0 ? 0 : values.reduce((sum, v) => sum + v, 0) / values.length;
+  values.length === 0 ? 0 : values.reduce((sum, value) => sum + value, 0) / values.length;
+
+const quantile = (values: number[], q: number) => {
+  if (values.length === 0) return 0;
+  const sorted = [...values].sort((a, b) => a - b);
+  return sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))] ?? 0;
+};
+
+export const DEFAULT_K_VALUES = [1, 3, 5, 8];
+
+export function validateKValues(kValues: number[]): number[] {
+  const valid = [...new Set(kValues)].filter((k) => Number.isInteger(k) && k > 0).sort((a, b) => a - b);
+  if (valid.length === 0) throw new Error("At least one positive integer K value is required.");
+  return valid;
+}
+
+export function aggregateScores(rows: QueryScores[], kValues: number[], latencies: number[] = []): RetrievalMetrics {
+  const byK = (pick: (row: QueryScores) => Record<number, number>) => {
+    const out: Record<number, number> = {};
+    for (const k of kValues) out[k] = average(rows.map((row) => pick(row)[k] ?? 0));
+    return out;
+  };
+  const precisionAtK = byK((row) => row.precisionAtK);
+  const recallAtK = byK((row) => row.recallAtK);
+  return {
+    precisionAtK,
+    recallAtK,
+    fileRecallAtK: byK((row) => row.fileRecallAtK),
+    f1AtK: byK((row) => row.f1AtK),
+    hitRateAtK: byK((row) => row.hitRateAtK),
+    ndcgAtK: byK((row) => row.ndcgAtK),
+    mrr: average(rows.map((row) => row.mrr)),
+    map: average(rows.map((row) => row.averagePrecision)),
+    meanPrecision: average(Object.values(precisionAtK)),
+    meanRecall: average(Object.values(recallAtK)),
+    latencyMs: { p50: quantile(latencies, 0.5), p95: quantile(latencies, 0.95), mean: average(latencies) },
+    evaluatedQueries: rows.length,
+  };
+}
+
+/* =========================================================================
+   EVALUATE AN INDEXED REPOSITORY (POST /evaluate/:owner/:repo/retrieval)
+   Runs the production retrieval pipeline, not just vector search.
+========================================================================= */
+
+export type PerQueryResult = {
+  query: string;
+  retrieved: { path: string; startLine: number; endLine: number; score: number; relevant: boolean }[];
+  scores: QueryScores;
+  latencyMs: number;
+};
 
 export async function evaluateRetrieval(
   owner: string,
   repo: string,
   groundTruth: GroundTruthItem[],
-  kValues: number[] = DEFAULT_K_VALUES,
-): Promise<RetrievalMetrics> {
-  if (groundTruth.length === 0) {
-    throw new Error("groundTruth must contain at least one query.");
-  }
+  requestedKValues: number[] = DEFAULT_K_VALUES,
+  mode: RetrievalMode = "hybrid",
+  overrides: Partial<RetrieveOptions> = {},
+): Promise<RetrievalMetrics & { mode: RetrievalMode; perQuery: PerQueryResult[] }> {
+  if (groundTruth.length === 0) throw new Error("groundTruth must contain at least one query.");
+  const kValues = validateKValues(requestedKValues);
+  const topK = Math.max(...kValues);
+  const store = chromaRetrievalStore(owner, repo);
 
-  const precisionRows: number[][] = [];
-  const recallRows: number[][] = [];
-  const ndcgRows: number[][] = [];
-  const mrrs: number[] = [];
-
-  const maxK = Math.max(...kValues);
+  const rows: QueryScores[] = [];
+  const latencies: number[] = [];
+  const perQuery: PerQueryResult[] = [];
 
   for (const item of groundTruth) {
-    const queryEmbedding = await embedQuery(item.query);
-    const hits = await searchIndex(owner, repo, queryEmbedding, maxK);
-
-    const retrievedPaths = hits.map((h) => h.path);
-    const relevantSet = new Set(item.relevantPaths);
-
-    precisionRows.push(kValues.map((k) => computePrecisionAtK(retrievedPaths, relevantSet, k)));
-    recallRows.push(kValues.map((k) => computeRecallAtK(retrievedPaths, relevantSet, k)));
-    ndcgRows.push(kValues.map((k) => computeNDCGAtK(retrievedPaths, relevantSet, k)));
-    mrrs.push(computeMRR(retrievedPaths, relevantSet));
+    const startedAt = Date.now();
+    const result = await retrieveTopChunks(store, item.query, (texts) => embedQueries(texts), { ...overrides, mode, topK });
+    const latency = Date.now() - startedAt;
+    const scores = scoreRanking(result.chunks, item, kValues);
+    rows.push(scores);
+    latencies.push(latency);
+    const targets = targetsOf(item);
+    perQuery.push({
+      query: item.query,
+      retrieved: result.chunks.map((chunk) => ({
+        path: chunk.path,
+        startLine: chunk.startLine,
+        endLine: chunk.endLine,
+        score: chunk.rerankScore,
+        relevant: targets.some(
+          (target) => target.path === chunk.path && (!target.anchor || chunk.content.includes(target.anchor)),
+        ),
+      })),
+      scores,
+      latencyMs: latency,
+    });
   }
 
-  const precisionAtK: Record<number, number> = {};
-  const recallAtK: Record<number, number> = {};
-  const ndcgAtK: Record<number, number> = {};
-
-  kValues.forEach((k, idx) => {
-    precisionAtK[k] = average(precisionRows.map((row) => row[idx] ?? 0));
-    recallAtK[k] = average(recallRows.map((row) => row[idx] ?? 0));
-    ndcgAtK[k] = average(ndcgRows.map((row) => row[idx] ?? 0));
-  });
-
-  return {
-    precisionAtK,
-    recallAtK,
-    ndcgAtK,
-    mrr: average(mrrs),
-    meanPrecision: average(Object.values(precisionAtK)),
-    meanRecall: average(Object.values(recallAtK)),
-  };
+  return { ...aggregateScores(rows, kValues, latencies), mode, perQuery };
 }
 
 export function printMetrics(metrics: RetrievalMetrics): string {
-  const lines = [
-    "=== Retrieval Evaluation Metrics ===",
-    "",
-    "Precision@K:",
-    ...Object.entries(metrics.precisionAtK).map(([k, v]) => `  P@${k}: ${(v * 100).toFixed(2)}%`),
-    "",
-    "Recall@K:",
-    ...Object.entries(metrics.recallAtK).map(([k, v]) => `  R@${k}: ${(v * 100).toFixed(2)}%`),
-    "",
-    "NDCG@K:",
-    ...Object.entries(metrics.ndcgAtK).map(([k, v]) => `  NDCG@${k}: ${(v * 100).toFixed(2)}%`),
-    "",
-    `MRR: ${(metrics.mrr * 100).toFixed(2)}%`,
-    `Mean Precision: ${(metrics.meanPrecision * 100).toFixed(2)}%`,
-    `Mean Recall: ${(metrics.meanRecall * 100).toFixed(2)}%`,
-  ];
-  return lines.join("\n");
-}
-
-
-export type LiveRetrievalMetrics = {
-  precision: number;
-  recall: number;
-  f1: number;
-  mrr: number;
-  relevantRetrieved: number;
-  relevantInCorpusSample: number;
-  threshold: number;
-};
-
-const RELEVANCE_THRESHOLD = 0.3; // cosine similarity; embeddings are normalised, so 1 - distance
-const CORPUS_SAMPLE_K = 50;
-
-export async function computeLiveRetrievalMetrics(
-  owner: string,
-  repo: string,
-  queryEmbedding: number[],
-  retrievedHits: SearchHit[],
-): Promise<LiveRetrievalMetrics> {
-  const relevantRetrieved = retrievedHits.filter((h) => h.score >= RELEVANCE_THRESHOLD).length;
-  const precision = retrievedHits.length === 0 ? 0 : relevantRetrieved / retrievedHits.length;
-
-  // Only re-query the corpus if the caller asked for fewer than the sample
-  // size; otherwise the retrieved set already covers the sample itself.
-  const corpusSample =
-    retrievedHits.length >= CORPUS_SAMPLE_K
-      ? retrievedHits
-      : await searchIndex(owner, repo, queryEmbedding, CORPUS_SAMPLE_K);
-  const relevantInCorpusSample = corpusSample.filter((h) => h.score >= RELEVANCE_THRESHOLD).length;
-
-  const recall = relevantInCorpusSample === 0 ? 1 : relevantRetrieved / relevantInCorpusSample;
-  const f1 = precision + recall === 0 ? 0 : (2 * precision * recall) / (precision + recall);
-
-  const firstRelevantIndex = retrievedHits.findIndex((h) => h.score >= RELEVANCE_THRESHOLD);
-  const mrr = firstRelevantIndex === -1 ? 0 : 1 / (firstRelevantIndex + 1);
-
-  return {
-    precision,
-    recall,
-    f1,
-    mrr,
-    relevantRetrieved,
-    relevantInCorpusSample,
-    threshold: RELEVANCE_THRESHOLD,
-  };
+  const pct = (value: number) => `${(value * 100).toFixed(1)}%`;
+  const series = (label: string, values: Record<number, number>) =>
+    `${label.padEnd(14)} ${Object.entries(values).map(([k, v]) => `@${k} ${pct(v)}`).join("  ")}`;
+  return [
+    "=== Retrieval Evaluation ===",
+    `Queries: ${metrics.evaluatedQueries}`,
+    series("Precision", metrics.precisionAtK),
+    series("Recall", metrics.recallAtK),
+    series("File recall", metrics.fileRecallAtK),
+    series("F1", metrics.f1AtK),
+    series("Hit rate", metrics.hitRateAtK),
+    series("nDCG", metrics.ndcgAtK),
+    `MRR ${pct(metrics.mrr)}  MAP ${pct(metrics.map)}`,
+    `Latency p50 ${metrics.latencyMs.p50.toFixed(0)} ms, p95 ${metrics.latencyMs.p95.toFixed(0)} ms`,
+  ].join("\n");
 }
 
 /* =========================================================================
-   TEXT-OVERLAP METRICS (BLEU, ROUGE-L, token F1). These compare a generated
-   answer against a reference answer - they only mean something when you have
-   a known-good reference to compare against, which an arbitrary live question
-   doesn't have. Exposed for the ground-truth evaluation flow (pass a
-   `referenceAnswer` alongside relevantPaths) rather than the live search path.
+   TEXT OVERLAP METRICS (answer vs reference answer)
 ========================================================================= */
 
-const tokenize = (text: string): string[] => text.toLowerCase().match(/[a-z0-9_]+/g) ?? [];
+const words = (text: string): string[] => text.toLowerCase().match(/[a-z0-9_]+/g) ?? [];
 
 const ngrams = (tokens: string[], n: number): string[] => {
   const result: string[] = [];
-  for (let i = 0; i + n <= tokens.length; i++) result.push(tokens.slice(i, i + n).join(" "));
+  for (let i = 0; i + n <= tokens.length; i += 1) result.push(tokens.slice(i, i + n).join(" "));
   return result;
 };
 
@@ -201,25 +295,21 @@ const countMap = (items: string[]): Map<string, number> => {
   return map;
 };
 
-// BLEU-4 with brevity penalty (Papineni et al., 2002), smoothed so a single
-// short sentence doesn't collapse to exactly 0 on a missing n-gram order.
 export function computeBLEU(candidate: string, reference: string, maxN = 4): number {
-  const candTokens = tokenize(candidate);
-  const refTokens = tokenize(reference);
-  if (candTokens.length === 0) return 0;
+  const candTokens = words(candidate);
+  const refTokens = words(reference);
+  if (candTokens.length === 0 || maxN <= 0 || !Number.isInteger(maxN)) return 0;
 
   const precisions: number[] = [];
-  for (let n = 1; n <= maxN; n++) {
+  for (let n = 1; n <= maxN; n += 1) {
     const candGrams = ngrams(candTokens, n);
     if (candGrams.length === 0) {
       precisions.push(0);
       continue;
     }
     const refCounts = countMap(ngrams(refTokens, n));
-    const candCounts = countMap(candGrams);
     let clipped = 0;
-    for (const [gram, count] of candCounts) clipped += Math.min(count, refCounts.get(gram) ?? 0);
-    // +1 smoothing avoids an entire-score-zero from one unmatched higher-order n-gram.
+    for (const [gram, count] of countMap(candGrams)) clipped += Math.min(count, refCounts.get(gram) ?? 0);
     precisions.push((clipped + 1) / (candGrams.length + 1));
   }
 
@@ -228,55 +318,35 @@ export function computeBLEU(candidate: string, reference: string, maxN = 4): num
   return brevityPenalty * Math.exp(logMean);
 }
 
-// Longest common subsequence, used by ROUGE-L.
 const lcsLength = (a: string[], b: string[]): number => {
   const dp = Array.from({ length: a.length + 1 }, () => new Array<number>(b.length + 1).fill(0));
-  for (let i = 1; i <= a.length; i++) {
-    for (let j = 1; j <= b.length; j++) {
-      const ai = a[i - 1];
-      const bj = b[j - 1];
-      const diag = dp[i - 1]?.[j - 1] ?? 0;
-      const up = dp[i - 1]?.[j] ?? 0;
-      const left = dp[i]?.[j - 1] ?? 0;
-      dp[i]![j] = ai === bj ? diag + 1 : Math.max(up, left);
+  for (let i = 1; i <= a.length; i += 1) {
+    for (let j = 1; j <= b.length; j += 1) {
+      dp[i]![j] = a[i - 1] === b[j - 1] ? (dp[i - 1]?.[j - 1] ?? 0) + 1 : Math.max(dp[i - 1]?.[j] ?? 0, dp[i]?.[j - 1] ?? 0);
     }
   }
   return dp[a.length]?.[b.length] ?? 0;
 };
 
-// ROUGE-L F-measure: LCS-based precision/recall between candidate and reference.
 export function computeROUGEL(candidate: string, reference: string): number {
-  const candTokens = tokenize(candidate);
-  const refTokens = tokenize(reference);
+  const candTokens = words(candidate);
+  const refTokens = words(reference);
   if (candTokens.length === 0 || refTokens.length === 0) return 0;
-
   const lcs = lcsLength(candTokens, refTokens);
   const precision = lcs / candTokens.length;
   const recall = lcs / refTokens.length;
   return precision + recall === 0 ? 0 : (2 * precision * recall) / (precision + recall);
 }
 
-// Token-level F1 (the standard SQuAD-style metric): treats both texts as bags
-// of words and scores their overlap, ignoring order and repetition.
 export function computeTokenF1(candidate: string, reference: string): number {
-  const candCounts = countMap(tokenize(candidate));
-  const refCounts = countMap(tokenize(reference));
+  const candCounts = countMap(words(candidate));
+  const refCounts = countMap(words(reference));
   if (candCounts.size === 0 || refCounts.size === 0) return candCounts.size === refCounts.size ? 1 : 0;
-
   let overlap = 0;
   for (const [token, count] of candCounts) overlap += Math.min(count, refCounts.get(token) ?? 0);
-
   const candTotal = [...candCounts.values()].reduce((a, b) => a + b, 0);
   const refTotal = [...refCounts.values()].reduce((a, b) => a + b, 0);
   const precision = overlap / candTotal;
   const recall = overlap / refTotal;
   return precision + recall === 0 ? 0 : (2 * precision * recall) / (precision + recall);
 }
-
-export type TextOverlapMetrics = { bleu: number; rougeL: number; tokenF1: number };
-
-export const computeTextOverlapMetrics = (candidate: string, reference: string): TextOverlapMetrics => ({
-  bleu: computeBLEU(candidate, reference),
-  rougeL: computeROUGEL(candidate, reference),
-  tokenF1: computeTokenF1(candidate, reference),
-});

@@ -1,0 +1,189 @@
+
+> backend@1.0.0 agent-check
+> tsx eval/agent-check.ts gin-gonic gin --pause-ms 25000
+
+◇ injected env (0) from .env // tip: ⌘ suppress logs { quiet: true }
+◇ injected env (0) from .env // tip: ⌘ override existing { override: true }
+◇ injected env (0) from .env // tip: ⌁ auth for agents [www.vestauth.com]
+◇ injected env (0) from .env // tip: ◈ secrets for agents [www.dotenvx.com]
+
+[1] Explain how login works from the frontend to the backend.
+[llm] groq:openai/gpt-oss-20b failed, switching to the next model: The LLM provider's rate limit was reached. (Rate limit reached for model `openai/gpt-oss-20b` service tier `on_demand` on tokens per minute (TPM): Limit 8000, Used 4681, Requested 3806. Please try again in 3.6525s. Need more tokens? Upgrade to Dev Tier today at https://console.groq.com/settings/billing)
+[llm] answered by groq:openai/gpt-oss-120b
+[llm] groq:openai/gpt-oss-120b failed, switching to the next model: The LLM provider's rate limit was reached. (Rate limit reached for model `openai/gpt-oss-120b` service tier `on_demand` on tokens per minute (TPM): Limit 8000, Used 7809, Requested 4382. Please try again in 31.432499999s. Need more tokens? Upgrade to Dev Tier today at https://console.groq.com/settings/billing)
+[llm] groq:qwen/qwen3.8-27b failed, switching to the next model: The LLM provider's rate limit was reached. (Request too large for model `qwen/qwen3.8-27b` service tier `on_demand` on output tokens per minute (OTPM): Limit 1000, Requested 1457. The request's expected output tokens exceed the enforced limit; reduce max_tokens (or the request's expected output) and try again. Need more tokens? Upgrade to Dev)
+[llm] openrouter:cohere/north-mini-code:free failed, switching to the next model: LLM request failed (404): cohere/north-mini-code:free is no longer available on OpenRouter: no provider serves this model anymore. See available models at https://openrouter.ai/models
+[llm] answered by openrouter:nvidia/nemotron-3.5-super-vl:free
+   step 1 searchCode({"query":"login"}) -> 4 results: auth_test.go, routergroup_test.go
+   step 2 searchCode({"query":"login route gin"}) -> 4 results: gin_test.go, auth_test.go
+   step 3 searchCode({"query":"login handler"}) -> 4 results: routergroup_test.go, auth_test.go, auth.go
+   step 4 findSymbol({"symbolName":"BasicAuthForRealm"}) -> function at auth.go:48
+   step 5 findSymbol({"symbolName":"processAccounts"}) -> function at auth.go:76
+   step 6 readFile({"path":"auth.go"}) -> auth.go lines 1-116 of 116
+
+## Answer
+
+Login uses HTTP Basic Authentication through Gin's `BasicAuth` middleware. The client sends an `Authorization` header containing `Basic base64(user:password)`, and the middleware validates it against a configured `Accounts` map. On success the username is stored in the request context under `AuthUserKey`; on failure the request is aborted with a 401 response and a `WWW-Authenticate` header.
+
+## Diagram
+
+```mermaid
+flowchart LR
+  Client["Client sends Authorization: Basic ..."]
+  Router["Gin router / engine"]
+  Middleware["BasicAuth / BasicAuthForRealm middleware"]
+  Credentials["authPairs.searchCredential"]
+  Context["c.Set(AuthUserKey, user); continue"]
+  Unauthorized["401 Unauthorized + WWW-Authenticate"]
+
+  Client --> Router
+  Router --> Middleware
+  Middleware --> Credentials
+  Credentials -- match --> Context
+  Credentials -- no match --> Unauthorized
+```
+
+Notice that a matching credential lets the request continue, while a mismatch short-circuits to a 401 response.
+
+## How it works
+
+1. The client (represented in tests by `http.NewRequest`) builds an `Authorization` header using `authorizationHeader(user, password)`, which produces `Basic <base64(user:password)>` [9][10].
+2. The Gin router runs the `BasicAuth(accounts)` or `BasicAuthForRealm(accounts, realm)` middleware for the route [7][8].
+3. `BasicAuth` simply delegates to `BasicAuthForRealm` with an empty realm, which defaults to `"Authorization Required"` [7][8].
+4. The middleware converts the `Accounts` map into `authPairs` via `processAccounts`, which rejects empty lists or empty usernames [9][10].
+5. It reads the `Authorization` header and calls `searchCredential` to compare the value against stored pairs using constant-time comparison [8][10].
+6. If a pair matches, `c.Set(AuthUserKey, user)` reco
+…
+
+[2] Find every place where the UserService is used.
+   step 1 findReferences({"symbolName":"UserService"}) -> no references
+   step 1 searchCode({"query":"UserService"}) -> 4 results: auth.go
+
+Answer: None of the retrieved excerpts mention `UserService`. The four excerpts from `auth.go` define basic-auth constants, types, and middleware functions (`AuthUserKey`, `Accounts`, `BasicAuthForRealm`, etc.), but no `UserService` symbol appears in them.
+
+How it works: I scanned excerpts [1]-[4], all from `auth.go`, for references to `UserService`. No import, variable, function, or type named `UserService` is present.
+
+Not found in the retrieved code:
+- `UserService` — not declared, imported, or called in any of excerpts [1]-[4].
+
+[3] Explain how JWT tokens are generated and validated.
+[llm] groq:openai/gpt-oss-20b failed, switching to the next model: The LLM provider's rate limit was reached. (Rate limit reached for model `openai/gpt-oss-20b` service tier `on_demand` on tokens per minute (TPM): Limit 8000, Used 6629, Requested 3593. Please try again in 16.665s. Need more tokens? Upgrade to Dev Tier today at https://console.groq.com/settings/billing)
+[llm] answered by groq:openai/gpt-oss-120b
+[llm] groq:openai/gpt-oss-120b failed, switching to the next model: The LLM provider's rate limit was reached. (Rate limit reached for model `openai/gpt-oss-120b` service tier `on_demand` on tokens per minute (TPM): Limit 8000, Used 3490, Requested 4641. Please try again in 982.5ms. Need more tokens? Upgrade to Dev Tier today at https://console.groq.com/settings/billing)
+[llm] answered by groq:qwen/qwen3.8-27b
+[llm] 413 from groq:qwen/qwen3.8-27b, shrinking the largest message and retrying (attempt 1/2): Request too large for model `qwen/qwen3.8-27b` service tier `on_demand` on input tokens per minute (ITPM): Limit 7000, Requested 8160, please reduce your message size and try again. Need more tokens? Upgrade to Dev Tier today at https://console.groq.com/settings/billing
+[llm] groq:qwen/qwen3.8-27b failed, switching to the next model: The LLM provider's rate limit was reached. (Rate limit reached for model `qwen/qwen3.8-27b` service tier `on_demand` on input tokens per minute (ITPM): Limit 7000, Used 5262, Requested 6448. Please try again in 40.371428571s. Need more tokens? Upgrade to Dev Tier today at https://console.groq.com/settings/billing)
+[llm] openrouter:cohere/north-mini-code:free failed, switching to the next model: LLM request failed (404): cohere/north-mini-code:free is no longer available on OpenRouter: no provider serves this model anymore. See available models at https://openrouter.ai/models
+[llm] answered by openrouter:nvidia/nemotron-3.5-super-vl:free
+   step 1 searchCode({"query":"JWT"}) -> 4 results: context_test.go
+   step 3 searchCode({"query":"token"}) -> 4 results: recovery_test.go, auth.go, context_test.go, utils.go
+   step 4 searchCode({"query":"jwt-go"}) -> 4 results: context_test.go, codec/json/json.go, middleware_test.go
+   step 5 searchCode({"query":"GenerateToken"}) -> 4 results: binding/protobuf.go, render/render_test.go, recovery_test.go, utils.go
+   step 6 getFileTree({}) -> 121 files under gin/
+
+## Answer
+
+JWT token generation and validation are not implemented in the retrieved Gin codebase excerpts. The repository contains basic authentication support (a cookie key constant in `auth.go`) and Authorization header masking for secure request logging (in `recovery_test.go`), but no JWT signing, verification, or middleware logic appears in any of the supplied files.
+
+## How it works
+
+The excerpts show two adjacent but unrelated authentication-related pieces:
+
+1. `auth.go` defines `AuthUserKey`, a cookie name constant used for basic auth user credentials [6].
+2. `recovery_test.go` tests `secureRequestDump`, which masks the `Authorization` header value (e.g., `Bearer secret-token` becomes `Authorization: *`) when dumping requests for logging [5].
+
+Neither of these involves JWT tokens. There is no function that signs a token, verifies a signature, parclaims, or extracts a token from a request header.
+
+## Not found in the retrieved code
+
+- JWT token generation (signing) function or package
+- JWT token validation/verification function or package
+- JWT middleware that extracts tokens from `Authorization: Bearer <token>` headers
+- Any JWT secret key configuration or signing algorithm implementation
+
+To explain how JWT tokens are generated and validated in this repository, the actual JWT implementation files (or the third-party middleware that provides them) would need to be supplied.
+
+[4] What happens when a user logs out?
+   step 1 searchCode({"query":"logout"}) -> 4 results: routes_test.go, auth_test.go, auth.go
+   step 1 searchCode({"query":"user login authentication session"}) -> 4 results: auth_test.go, auth.go
+   step 2 searchCode({"query":"session cookie clear delete logout sign out"}) -> 4 results: context_test.go
+   step 2 searchCode({"query":"AuthUserKey user credential"}) -> 4 results: auth.go, auth_test.go
+   step 3 findReferences({"symbolName":"logout"}) -> 4 references (4 uses)
+   step 3 findReferences({"symbolName":"AuthUserKey"}) -> 5 references (1 defines, 4 uses)
+   step 4 searchCode({"query":"SetCookie ClearCookie RemoveCookie"}) -> 4 results: context.go, context_test.go
+   step 4 findSymbol({"symbolName":"SetCookie"}) -> not found
+   step 5 readFile({"path":"auth.go"}) -> auth.go lines 1-116 of 116
+
+## Answer
+
+The retrieved code does not implement a real logout feature. The only reference to "logout" is a test route in `routes_test.go` that registers `GET /logout` and simply returns the string `"logout"` in the response body [14]. There is no session invalidation, cookie clearing, or authentication teardown shown anywhere in the excerpts.
+
+## How it works
+
+1. A test in `routes_test.go` registers a route handler for `GET /logout` [14].
+2. That handler calls `c.String(http.StatusOK, "logout")`, which writes an HTTP 200 response with the body `"logout"` [14].
+3. The test then performs a `GET /logout` request and asserts the response body equals `"logout"` [14].
+
+This is just a route named "/logout" used inside `TestRouterNotFound`; it is not an authentication logout implementation [1][14].
+
+## Not established
+
+- No actual logout logic exists in the supplied excerpts (no session destruction, no cookie removal, no auth token invalidation).
+- The code does not show how a real user logout would be handled in this repository; that would be application-specific and is not present here.
+
+[5] Which files participate in user registration?
+[llm] groq:openai/gpt-oss-20b failed, switching to the next model: The LLM provider's rate limit was reached. (Rate limit reached for model `openai/gpt-oss-20b` service tier `on_demand` on tokens per minute (TPM): Limit 8000, Used 6371, Requested 2997. Please try again in 10.26s. Need more tokens? Upgrade to Dev Tier today at https://console.groq.com/settings/billing)
+[llm] answered by groq:openai/gpt-oss-120b
+[llm] groq:openai/gpt-oss-120b failed, switching to the next model: The LLM provider's rate limit was reached. (Rate limit reached for model `openai/gpt-oss-120b` service tier `on_demand` on tokens per minute (TPM): Limit 8000, Used 2918, Requested 6084. Please try again in 7.515s. Need more tokens? Upgrade to Dev Tier today at https://console.groq.com/settings/billing)
+[llm] answered by groq:qwen/qwen3.8-27b
+   step 1 searchCode({"query":"register"}) -> 4 results: routes_test.go, binding/json_test.go, binding/validate_test.go
+   step 2 searchCode({"query":"router.POST(\"/register\""}) -> 4 results: routergroup.go, routes_test.go, ginS/gins.go
+   step 5 searchCode({"query":"user"}) -> 4 results: auth.go, auth_test.go
+
+## Answer
+
+None of the retrieved excerpts implement user registration. The code shown covers HTTP route registration, basic-auth credential handling, and JSON binding tests, but no file contains a registration endpoint, handler, or service [1][2][3][4][5][6][7][8][9][10][11].
+
+## Not established
+
+- No user-registration handler, route, or service is present in the supplied excerpts.
+- The `auth.go` file defines basic-auth types (`Accounts`, `authPair`, `authPairs`) and helpers (`processAccounts`, `authorizationHeader`), but these are for authenticating existing credentials, not for registering new users [8][10][11].
+- To answer this question, the repository would need to supply the actual registration endpoint (e.g., a `POST /register` handler), any associated service or repository layer, and the files that wire that route into the router.
+
+[6] How does this repository implement GraphQL subscriptions over Redis streams?
+[llm] groq:qwen/qwen3.8-27b failed, switching to the next model: The LLM provider's rate limit was reached. (Rate limit reached for model `qwen/qwen3.8-27b` service tier `on_demand` on input tokens per minute (ITPM): Limit 7000, Used 4060, Requested 3569. Please try again in 5.391428571s. Need more tokens? Upgrade to Dev Tier today at https://console.groq.com/settings/billing)
+[llm] openrouter:cohere/north-mini-code:free failed, switching to the next model: LLM request failed (404): cohere/north-mini-code:free is no longer available on OpenRouter: no provider serves this model anymore. See available models at https://openrouter.ai/models
+[llm] answered by openrouter:nvidia/nemotron-3.5-super-vl:free
+   step 1 searchCode({"query":"GraphQL subscriptions Redis streams"}) -> 4 results: githubapi_test.go, gin_test.go, gin.go, ginS/gins_test.go
+   step 1 searchCode({"query":"graphql subscription"}) -> 2 results: githubapi_test.go, context.go
+   step 2 searchCode({"query":"Redis"}) -> 3 results: render/redirect.go, gin.go
+   step 2 searchCode({"query":"GraphQL"}) -> 4 results: ginS/gins_test.go, context.go
+   step 2 getFileTree({"path":"."}) -> No indexed files under ".".
+   step 3 searchCode({"query":"redis stream"}) -> 4 results: context.go, context_test.go, render/render_test.go
+   step 3 searchCode({"query":"subscription"}) -> 4 results: githubapi_test.go, render/reader.go, response_writer.go, context.go
+
+## Answer
+
+The retrieved excerpts do not show any implementation of GraphQL subscriptions over Redis streams. The code belongs to the Gin HTTP web framework and covers HTTP routing, request context handling, response rendering, and related utilities. None of the excerpts mention GraphQL, Redis, or stream-based subscription delivery.
+
+## How it works
+
+The excerpts show Gin-specific components such as `Engine.handleHTTPRequest` for routing [3], `Context.Stream` for HTTP streaming responses [13], and GitHub API route constants [1][5]. There is no code that connects these to GraphQL or Redis streams.
+
+## Not found in the retrieved code
+
+- GraphQL subscription implementation
+- Redis client or Redis stream integration
+- Subscription resolver or pub/sub mechanism over Redis
+- Any file or function that implements GraphQL over Redis streams
+
+| Q | Tool calls | Stop reason | Citations | Invalid | Excerpts with lines | Time | Result |
+|---|---|---|---|---|---|---|---|
+| 1 | 6 (searchCode, findSymbol, readFile) | max_steps | 29 | 0 | 10 | 33 s | PASS |
+| 2 | 2 (findReferences, searchCode) | done | 4 | 0 | 4 | 7 s | PASS |
+| 3 | 5 (searchCode, getFileTree) | max_steps | 2 | 0 | 14 | 12 s | PASS |
+| 4 | 9 (searchCode, findReferences, findSymbol, readFile) | budget | 6 | 0 | 18 | 17 s | PASS |
+| 5 | 3 (searchCode) | max_steps | 14 | 0 | 11 | 6 s | PASS |
+| 6 | 7 (searchCode, getFileTree) | done | 4 | 0 | 19 | 14 s | PASS |
+
+6/6 passed

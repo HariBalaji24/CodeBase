@@ -2,7 +2,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import bcrypt from "bcryptjs";
 import { SignJWT, jwtVerify } from "jose";
 import { z } from "zod";
-import { pool, query } from "./db.service.ts";
+import { connect, query } from "./db.service.ts";
 
 // ---------------------------------------------------------------------------
 // Errors
@@ -24,7 +24,7 @@ export class AuthError extends Error {
 
 const BCRYPT_ROUNDS = 12;
 export const ACCESS_TOKEN_TTL_SECONDS = Number(process.env.ACCESS_TOKEN_TTL_SECONDS) || 15 * 60;
-export const REFRESH_TOKEN_TTL_SECONDS = Number(process.env.REFRESH_TOKEN_TTL_SECONDS) || 30 * 24 * 60 * 60;
+export const REFRESH_TOKEN_TTL_SECONDS = Number(process.env.REFRESH_TOKEN_TTL_SECONDS) || 7 * 24 * 60 * 60;
 // A rotated refresh token that is replayed within this window is treated as a benign race
 // (two tabs refreshing at once) instead of token theft.
 const REUSE_GRACE_MS = 10_000;
@@ -147,7 +147,7 @@ export async function createAccessToken(user: PublicUser): Promise<string> {
 export async function verifyAccessToken(token: string): Promise<AuthUserClaims> {
   try {
     const { payload } = await jwtVerify(token, accessSecret(), { algorithms: ["HS256"] });
-    if (!payload.sub) throw new Error("no subject");
+    if (typeof payload.sub !== "string" || payload.sub.length === 0) throw new Error("no subject");
     return {
       id: payload.sub,
       ...(typeof payload.email === "string" ? { email: payload.email } : {}),
@@ -204,7 +204,7 @@ type RefreshRow = { id: string; userId: string; familyId: string; expiresAt: Dat
 export async function rotateSession(rawToken: string | undefined, userAgent: string | null): Promise<Session> {
   if (!rawToken) throw new AuthError("No refresh token", 401, "NO_REFRESH_TOKEN");
 
-  const client = await pool.connect();
+  const client = await connect();
   try {
     await client.query("BEGIN");
     const found = await client.query<RefreshRow>(
@@ -228,6 +228,9 @@ export async function rotateSession(rawToken: string | undefined, userAgent: str
         await client.query("COMMIT");
       } else {
         await client.query("ROLLBACK");
+        // Another tab rotated this token a moment ago and its response set the new cookie;
+        // the caller should retry instead of being signed out.
+        throw new AuthError("Refresh token was just rotated", 401, "REFRESH_TOKEN_SUPERSEDED");
       }
       throw new AuthError("Refresh token was already used", 401, "REFRESH_TOKEN_REUSED");
     }
