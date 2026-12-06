@@ -10,8 +10,8 @@ import { button, iconButton } from "@/lib/ui"
 import { Logo } from "./Logo"
 import { NAV } from "./nav.config"
 
-const linkClass = "press inline-flex h-9 items-center rounded-sm px-3 text-[14px] font-medium text-dim hover:bg-surface-2 hover:text-fg"
-const activeClass = "bg-surface-2 text-fg"
+const linkClass = "inline-flex h-8 items-center rounded-sm px-2.5 text-[14px] text-dim transition-colors duration-100 hover:text-fg"
+const activeClass = "text-fg"
 
 
 export function Navbar() {
@@ -48,12 +48,12 @@ export function Navbar() {
   const ext = (item: { external?: boolean }) => (item.external ? { target: "_blank", rel: "noopener noreferrer" } : {})
 
   return (
-    <header className="fixed inset-x-0 top-3 z-50 px-3 sm:px-5">
+    <header className="fixed inset-x-0 top-0 z-50 border-b border-line bg-bg">
       <nav
         aria-label="Main"
-        className="mx-auto grid h-14 w-full max-w-[1040px] grid-cols-[1fr_auto] items-center rounded-lg border border-line-strong bg-surface px-3 shadow-[0_16px_40px_-20px_rgb(0_0_0/0.7)] lg:grid-cols-[1fr_auto_1fr]"
+        className="mx-auto grid h-14 w-full max-w-[1200px] grid-cols-[1fr_auto] items-center px-5 sm:px-8 lg:grid-cols-[1fr_auto_1fr]"
       >
-      <Logo size={26} className="justify-self-start" />
+        <Logo size={22} className="justify-self-start" />
 
         <ul className="hidden items-center gap-0.5 lg:flex">
           {NAV.map((item) => (
@@ -76,7 +76,7 @@ export function Navbar() {
           {signedIn ? (
             <>
               <Link href="/dashboard" className={button("primary", "sm", "max-sm:hidden")}>
-                Open workspace
+                Open repositories
               </Link>
               <UserMenu />
             </>
@@ -106,7 +106,7 @@ export function Navbar() {
       {mobileOpen && (
         <div
           id="mobile-menu"
-          className="mx-auto mt-2 max-h-[calc(100dvh-5.5rem)] w-full max-w-[1040px] overflow-y-auto rounded-lg border border-line-strong bg-surface p-3 shadow-[0_16px_40px_-20px_rgb(0_0_0/0.7)] lg:hidden"
+          className="max-h-[calc(100dvh-3.5rem)] w-full overflow-y-auto border-t border-line bg-bg px-5 py-3 lg:hidden"
         >
           <ul>
             {NAV.map((item) => (
@@ -115,7 +115,7 @@ export function Navbar() {
                   href={item.href}
                   onClick={() => setMobileOpen(false)}
                   {...ext(item)}
-                  className="press flex min-h-12 items-center rounded-sm px-3 text-base font-medium text-fg hover:bg-surface-2"
+                  className="flex min-h-12 items-center rounded-sm px-2 text-base text-fg hover:bg-surface-2"
                 >
                   {item.label}
                   {item.external && <span className="sr-only">(opens in a new tab)</span>}
@@ -126,7 +126,7 @@ export function Navbar() {
           <div className="mt-3 grid gap-2 border-t border-line pt-3">
             {signedIn ? (
               <Link href="/dashboard" className={button("primary", "lg")}>
-                Open workspace
+                Open repositories
               </Link>
             ) : (
               <>

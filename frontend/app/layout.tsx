@@ -1,34 +1,31 @@
 import "./globals.css"
 import type { Metadata } from "next"
-import { Bricolage_Grotesque, JetBrains_Mono, Reddit_Sans } from "next/font/google"
+import { Geist, Geist_Mono, Instrument_Sans } from "next/font/google"
 import { AuthProvider } from "@/components/auth/AuthProvider"
 import { Providers } from "@/components/theme/Providers"
 
-const sans = Reddit_Sans({
+const sans = Geist({
   subsets: ["latin"],
-  variable: "--font-reddit",
+  variable: "--font-geist",
   display: "swap",
 })
 
-// Headlines and the wordmark
-const display = Bricolage_Grotesque({
+const mono = Geist_Mono({
   subsets: ["latin"],
-  variable: "--font-bricolage",
+  variable: "--font-geist-mono",
   display: "swap",
 })
 
-const mono = JetBrains_Mono({
+// Marketing and page headings only
+const display = Instrument_Sans({
   subsets: ["latin"],
-  variable: "--font-jetbrains",
+  variable: "--font-instrument",
   display: "swap",
 })
 
 export const metadata: Metadata = {
-  title: "CodeBase",
+  title: { default: "CodeBase", template: "%s · CodeBase" },
   description: "Index a GitHub repository, ask questions about its code, and get answers cited to the file and line.",
-  icons: {
-    icon: "/favicon.ico",
-  },
 }
 
 // Runs before first paint so a saved theme never flashes. Dark is the primary theme;

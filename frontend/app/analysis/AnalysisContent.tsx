@@ -1,31 +1,42 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
-import { useSearchParams } from "next/navigation";
-import { motion } from "framer-motion";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import Link from "next/link";
 import {
   AlertTriangle,
-  ArrowUp,
-  ArrowUpRight,
-  Check,
   ChevronRight,
+  Command as CommandIcon,
   ExternalLink,
-  FileCode2,
-  Folder,
-  Loader2,
-  Network,
-  RotateCcw,
+  FileText,
+  GitFork,
+  Info,
+  Keyboard,
+  MessageSquare,
+  PanelLeft,
+  PanelRight,
+  Plus,
+  Search,
+  Trash2,
   X,
-  Zap,
-  type LucideIcon,
 } from "lucide-react";
 
-import { AppShell } from "@/components/shell/AppShell";
+import { Mark } from "@/components/home/Logo";
+import { UserMenu } from "@/components/auth/UserMenu";
+import { ThemeToggle } from "@/components/theme/ThemeToggle";
 import { StatusChip, type IndexState } from "@/components/shell/StatusChip";
-import { AnswerView } from "@/components/ai/AnswerView";
 import { DependencyPanel } from "@/components/analysis/DependencyPanel";
-import { PipelineScene } from "@/components/analysis/PipelineScene";
-import { button } from "@/lib/ui";
+import { EmptySearchIllustration } from "@/components/illustrations/Illustrations";
+import { toast } from "@/components/ui/Toast";
+import { CommandPalette, ShortcutsDialog, type Command } from "@/components/workspace/CommandPalette";
+import { ChatComposer, chipLabel, type ContextChip } from "@/components/workspace/ChatComposer";
+import { EmptyConversation, TurnView, groupTurns, type ChatMessage } from "@/components/workspace/Conversation";
+import { FileExplorer } from "@/components/workspace/FileExplorer";
+import { IndexingTimeline, STAGE_ORDER, STAGES, type Stage } from "@/components/workspace/IndexingTimeline";
+import { RepositorySwitcher, useRepositories, workspaceHref } from "@/components/workspace/RepositorySwitcher";
+import { Resizer, readWidth, type PanelSize } from "@/components/workspace/Resizer";
+import { SourceInspector, type InspectorTarget } from "@/components/workspace/SourceInspector";
+import { button, iconButton } from "@/lib/ui";
 
 import {
   startAnalysis,
@@ -35,42 +46,18 @@ import {
   askAgent,
   getChatHistory,
   clearChatHistory,
-  listRepositoryChunks,
+  listRepositoryFiles,
   ApiError,
   type AnalysisStatus as AnalysisJobStatus,
-  type SearchHit,
-  type AgentStep,
-  type RetrievalMetrics,
 } from "../../services/analysis.service";
 
 /* =========================================================
-   TYPES + CONSTANTS
+   LAYOUT CONSTANTS
 ========================================================= */
 
-type StepStatus = "queued" | "running" | "complete" | "failed";
-
-interface ChatMessage {
-  id: number;
-  role: "user" | "assistant";
-  content: string;
-  hits?: SearchHit[];
-  steps?: AgentStep[];
-  metrics?: RetrievalMetrics;
-  llmError?: string | null;
-  failed?: boolean;
-}
-
-// Real pipeline order, matching workers/repo.worker.ts on the backend.
-const STAGE_ORDER = ["downloading", "parsing", "chunking", "embedding", "saving"] as const;
-type Stage = (typeof STAGE_ORDER)[number];
-
-const STAGES: Record<Stage, { name: string; fill: string; ink: string }> = {
-  downloading: { name: "Download", fill: "bg-sky", ink: "text-sky-ink" },
-  parsing: { name: "Parse", fill: "bg-mint", ink: "text-mint-ink" },
-  chunking: { name: "Chunk", fill: "bg-amber", ink: "text-amber-ink" },
-  embedding: { name: "Embed", fill: "bg-coral", ink: "text-coral-ink" },
-  saving: { name: "Save", fill: "bg-rose", ink: "text-rose-ink" },
-};
+const SIDEBAR: PanelSize = { min: 220, max: 400, initial: 264 };
+const INSPECTOR: PanelSize = { min: 360, max: 760, initial: 480 };
+const KEYS = { sidebar: "codebase.sidebarWidth", inspector: "codebase.inspectorWidth", sidebarOpen: "codebase.sidebarOpen", agent: "codebase.agentMode" };
 
 const STAGE_LABELS: Record<string, string> = {
   queued: "Queued for analysis",
@@ -89,26 +76,20 @@ const STAGE_LABELS: Record<string, string> = {
 // The failure reason the backend gives a job that was cancelled (queue.service.ts).
 const CANCELLED_MESSAGE = "Analysis cancelled.";
 
-// Starter questions, split by the depth of answer they get (llm.service.ts answerDepth).
-const STARTERS = {
-  quick: ["Where is authentication implemented?", "What are the main entry points?", "Which file sets up the database?"],
-  deep: [
-    "How is the application structured? Show the architecture.",
-    "Walk me through what happens when a request comes in.",
-    "How do the main modules depend on each other?",
-  ],
-};
+function useMedia(query: string) {
+  const [match, setMatch] = useState(() => typeof window !== "undefined" && window.matchMedia(query).matches);
+  useEffect(() => {
+    const mq = window.matchMedia(query);
+    const on = () => setMatch(mq.matches);
+    on();
+    mq.addEventListener("change", on);
+    return () => mq.removeEventListener("change", on);
+  }, [query]);
+  return match;
+}
 
-const EASE = [0.23, 1, 0.32, 1] as const;
-
-// One work area for the page and the composer, wide enough that titles sit on one line
-// and tables and diagrams get room.
-const PAGE_WIDTH = "mx-auto w-full max-w-[1180px] px-4 sm:px-6 lg:px-10";
-
-// Page titles: sized for a tool, not a landing page, so they stay on one line.
-const TITLE = "h-page";
-
-const enter = { initial: { opacity: 0, y: 6 }, animate: { opacity: 1, y: 0 }, transition: { duration: 0.26, ease: EASE } };
+const isTyping = (el: EventTarget | null) =>
+  el instanceof HTMLElement && (el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName));
 
 /* =========================================================
    PAGE
@@ -116,57 +97,76 @@ const enter = { initial: { opacity: 0, y: 6 }, animate: { opacity: 1, y: 0 }, tr
 
 export function AnalysisContent() {
   const searchParams = useSearchParams();
-
+  const router = useRouter();
   const repo =
     searchParams.get("repo") ??
     (typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("repo") : null) ??
     "";
-
   const { owner, name } = parseOwnerRepo(repo);
+  const repoLabel = owner && name ? `${owner}/${name}` : "Repository";
 
+  const desktop = useMedia("(min-width: 1024px)");
+
+  /* ---------- layout ---------- */
+  const [sidebarOpen, setSidebarOpen] = useState(() => typeof window === "undefined" || window.localStorage.getItem(KEYS.sidebarOpen) !== "0");
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [sidebarW, setSidebarW] = useState(() => readWidth(KEYS.sidebar, SIDEBAR));
+  const [inspectorW, setInspectorW] = useState(() => readWidth(KEYS.inspector, INSPECTOR));
+  const [inspector, setInspector] = useState<InspectorTarget | null>(null);
+  const [inspectorExpanded, setInspectorExpanded] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [graphFile, setGraphFile] = useState<string | null>(null);
+  const [filter, setFilter] = useState("");
+
+  const persist = (key: string, value: number | string) => window.localStorage.setItem(key, String(value));
+  const toggleSidebar = useCallback(() => {
+    if (window.matchMedia("(min-width: 1024px)").matches)
+      setSidebarOpen((open) => {
+        persist(KEYS.sidebarOpen, open ? "0" : "1");
+        return !open;
+      });
+    else setDrawerOpen((o) => !o);
+  }, []);
+
+  /* ---------- conversation ---------- */
   const [input, setInput] = useState("");
+  const [chips, setChips] = useState<ContextChip[]>([]);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [searching, setSearching] = useState(false);
-  const [agentMode, setAgentMode] = useState(false);
-  const [graphFile, setGraphFile] = useState<string | null>(null);
+  const [agentMode, setAgentMode] = useState(() => typeof window !== "undefined" && window.localStorage.getItem(KEYS.agent) === "1");
+  const [historyError, setHistoryError] = useState("");
+  const [confirmClear, setConfirmClear] = useState(false);
+  const [activeTurn, setActiveTurn] = useState<number | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
 
+  /* ---------- indexing ---------- */
   const [analysisProgress, setAnalysisProgress] = useState(0);
   const [analysisComplete, setAnalysisComplete] = useState(false);
   const [analysisStage, setAnalysisStage] = useState<string>("queued");
   const [analysisError, setAnalysisError] = useState("");
   const [analysisResult, setAnalysisResult] = useState<{ files: number; chunks: number } | null>(null);
-
-  // What the worker is doing right now, as reported by the backend.
   const [jobState, setJobState] = useState("starting");
   const [progressMessage, setProgressMessage] = useState("Contacting the backend…");
   const [workerOnline, setWorkerOnline] = useState(true);
   const [jobLogs, setJobLogs] = useState<string[]>([]);
   const [queuedAt, setQueuedAt] = useState<number | null>(null);
-  // Set while status requests are failing; polling keeps retrying meanwhile.
   const [connectionError, setConnectionError] = useState("");
-  // Incremented by "Try again" to restart the whole start + poll flow.
   const [runId, setRunId] = useState(0);
   const [jobId, setJobId] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState(false);
   const [cancelError, setCancelError] = useState("");
-  // Set when the job was removed from the queue, so polling does not report it as missing.
   const pollingStopped = useRef(false);
   const [now, setNow] = useState(() => Date.now());
-  const [repoStructure, setRepoStructure] = useState<string[]>([]);
-  const [structureLoading, setStructureLoading] = useState(false);
+  const [files, setFiles] = useState<{ paths: string[]; partial: boolean } | null>(null);
+  const [filesError, setFilesError] = useState("");
 
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
-
-  /* =======================================================
-     ANALYSIS PROGRESS
-     POST /analyze queues a BullMQ job that downloads the repo zip, parses + chunks it and
-     embeds every chunk. GET /analyze/:jobId is polled until it finishes.
-  ======================================================= */
-
+  // POST /analyze queues a BullMQ job (download, parse, chunk, embed, save). GET /analyze/:jobId is polled.
   useEffect(() => {
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
-
     if (!repo) return;
 
     setAnalysisProgress(0);
@@ -196,37 +196,30 @@ export function AnalysisContent() {
         if (status.result) setAnalysisResult(status.result);
         return true;
       }
-
       if (status.state === "failed") {
         setAnalysisError(status.error || "Repository analysis failed.");
-        // Keep the stage it failed in, so the timeline can point at that step.
         if (status.progress && typeof status.progress === "object") setAnalysisStage(status.progress.stage);
         return true;
       }
-
       const progress = status.progress;
       if (progress && typeof progress === "object") {
         setAnalysisProgress(progress.percent);
         setAnalysisStage(progress.stage);
         setProgressMessage(progress.message ?? STAGE_LABELS[progress.stage] ?? progress.stage);
       } else if (status.state === "delayed") {
-        setProgressMessage(
-          `Retrying after an error (attempt ${(status.attemptsMade ?? 0) + 1} of ${status.maxAttempts ?? 2})`,
-        );
+        setProgressMessage(`Retrying after an error (attempt ${(status.attemptsMade ?? 0) + 1} of ${status.maxAttempts ?? 2})`);
       } else if (status.state === "waiting") {
         setProgressMessage("Waiting for a worker to pick up the job");
       } else {
         setProgressMessage("Starting analysis");
       }
-
       return false;
     };
 
-    const poll = async (jobId: string, failures = 0) => {
+    const poll = async (id: string, failures = 0) => {
       if (cancelled || pollingStopped.current) return;
-
       try {
-        const status = await getAnalysisStatus(jobId);
+        const status = await getAnalysisStatus(id);
         if (cancelled || pollingStopped.current) return;
         setConnectionError("");
         if (applyStatus(status)) return;
@@ -240,12 +233,10 @@ export function AnalysisContent() {
         failures += 1;
         setConnectionError(err instanceof Error ? err.message : "Could not reach the backend.");
       }
-
-      // Back off while the backend is unreachable, up to one attempt every 10s.
-      timer = setTimeout(() => poll(jobId, failures), failures ? Math.min(1500 * 2 ** failures, 10_000) : 1500);
+      timer = setTimeout(() => poll(id, failures), failures ? Math.min(1500 * 2 ** failures, 10_000) : 1500);
     };
 
-    const start = async () => {
+    (async () => {
       try {
         const status = await startAnalysis(repo);
         if (cancelled) return;
@@ -254,9 +245,7 @@ export function AnalysisContent() {
         if (cancelled) return;
         setAnalysisError(err instanceof Error ? err.message : "Unable to start repository analysis.");
       }
-    };
-
-    start();
+    })();
 
     return () => {
       cancelled = true;
@@ -264,40 +253,26 @@ export function AnalysisContent() {
     };
   }, [repo, runId]);
 
-  // Ticks the elapsed-time display while a job is in progress.
   useEffect(() => {
     if (analysisComplete || analysisError) return;
     const interval = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(interval);
   }, [analysisComplete, analysisError]);
 
-  // File structure for the rail, once indexed.
+  // Every indexed file, for the explorer, the palette and @ references.
   useEffect(() => {
-    if (!analysisComplete || !owner || !name) {
-      setRepoStructure([]);
-      return;
-    }
+    if (!analysisComplete || !owner || !name) return;
     let cancelled = false;
-    (async () => {
-      setStructureLoading(true);
-      try {
-        const result = await listRepositoryChunks(owner, name, 150, 0);
-        if (!cancelled && result) {
-          setRepoStructure(Array.from(new Set(result.chunks.map((c) => c.path).filter(Boolean))).sort());
-        }
-      } catch {
-        // The tree is a convenience; the page works without it.
-      } finally {
-        if (!cancelled) setStructureLoading(false);
-      }
-    })();
+    listRepositoryFiles(owner, name).then(
+      (result) => !cancelled && setFiles(result),
+      (err) => !cancelled && setFilesError(err instanceof Error ? err.message : "Could not list files."),
+    );
     return () => {
       cancelled = true;
     };
   }, [analysisComplete, owner, name]);
 
-  // Restores the saved conversation for this repository.
-  const [historyError, setHistoryError] = useState("");
+  // Saved conversation for this repository.
   useEffect(() => {
     if (!owner || !name) return;
     let cancelled = false;
@@ -313,7 +288,6 @@ export function AnalysisContent() {
           metrics: item.meta?.metrics,
           llmError: item.meta?.llmError,
         }));
-        // Anything asked while this was loading stays after the saved messages.
         setMessages((current) => [...restored, ...current.filter((m) => m.id > (restored.at(-1)?.id ?? 0) && !restored.some((r) => r.id === m.id))]);
       },
       (err: Error) => !cancelled && setHistoryError(err.message),
@@ -323,16 +297,7 @@ export function AnalysisContent() {
     };
   }, [owner, name]);
 
-  const clearHistory = async () => {
-    if (!owner || !name) return;
-    try {
-      await clearChatHistory(owner, name);
-      setMessages([]);
-      setHistoryError("");
-    } catch (err) {
-      setHistoryError(err instanceof Error ? err.message : "The history could not be cleared.");
-    }
-  };
+  const turns = useMemo(() => groupTurns(messages), [messages]);
 
   // A new question scrolls to the top of its turn, so the answer reads from the start.
   const lastUserId = [...messages].reverse().find((m) => m.role === "user")?.id;
@@ -341,16 +306,22 @@ export function AnalysisContent() {
     document.getElementById(`turn-${lastUserId}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
   }, [lastUserId]);
 
-  // The composer grows with its text, up to a limit.
-  useLayoutEffect(() => {
-    const el = textareaRef.current;
-    if (!el) return;
-    el.style.height = "auto";
-    el.style.height = `${Math.min(el.scrollHeight, 200)}px`;
-  }, [input]);
+  // The question in view, for the sidebar.
+  useEffect(() => {
+    const root = scrollRef.current;
+    if (!root || !turns.length) return;
+    const io = new IntersectionObserver(
+      (entries) => {
+        const top = entries.filter((e) => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0];
+        if (top) setActiveTurn(Number(top.target.id.replace("turn-", "")));
+      },
+      { root, rootMargin: "0px 0px -60% 0px" },
+    );
+    root.querySelectorAll("article[id^='turn-']").forEach((el) => io.observe(el));
+    return () => io.disconnect();
+  }, [turns.length, analysisComplete]);
 
   const elapsed = queuedAt ? formatDuration(now - queuedAt) : null;
-  const retry = () => setRunId((id) => id + 1);
   const wasCancelled = analysisError === CANCELLED_MESSAGE;
 
   const cancel = async () => {
@@ -359,37 +330,38 @@ export function AnalysisContent() {
     setCancelError("");
     try {
       if ((await cancelAnalysis(jobId)) === "removed") {
-        // The job had not started and is gone: nothing left to poll.
         pollingStopped.current = true;
         setAnalysisError(CANCELLED_MESSAGE);
       }
-      // Otherwise the worker is stopping; polling shows the job as cancelled when it has.
     } catch (err) {
       setCancelling(false);
-      // The job finished or failed first: polling is about to show that, so say nothing.
       if (err instanceof ApiError && err.code === "NOT_RUNNING") return;
       setCancelError(err instanceof Error ? err.message : "Could not cancel the analysis.");
     }
   };
 
-  /* =======================================================
-     ASK
-  ======================================================= */
-
+  /* ---------- ask ---------- */
   const askQuestion = async (question?: string) => {
-    const value = (question ?? input).trim();
-    if (!value || searching || !analysisComplete || !owner || !name) return;
+    const typed = (question ?? input).trim();
+    if (!typed || searching || !analysisComplete || !owner || !name) return;
+    const context = question ? [] : chips;
+    const value = context.length ? `Regarding ${context.map((c) => `\`${chipLabel(c)}\``).join(", ")}: ${typed}` : typed;
 
-    setMessages((previous) => [...previous, { id: Date.now(), role: "user", content: value }]);
-    setInput("");
+    setMessages((prev) => [...prev, { id: Date.now(), role: "user", content: value }]);
+    if (!question) {
+      setInput("");
+      setChips([]);
+    }
     setSearching(true);
+    const controller = new AbortController();
+    abortRef.current = controller;
 
     try {
       const result = agentMode
-        ? await askAgent(owner, name, value)
-        : { ...(await searchRepository(owner, name, value)), steps: undefined };
-      setMessages((previous) => [
-        ...previous,
+        ? await askAgent(owner, name, value, controller.signal)
+        : { ...(await searchRepository(owner, name, value, undefined, controller.signal)), steps: undefined };
+      setMessages((prev) => [
+        ...prev,
         {
           id: Date.now() + 1,
           role: "assistant",
@@ -405,823 +377,575 @@ export function AnalysisContent() {
         },
       ]);
     } catch (err) {
-      setMessages((previous) => [
-        ...previous,
-        {
-          id: Date.now() + 1,
-          role: "assistant",
-          content: err instanceof Error ? err.message : "The question could not be answered.",
-          failed: true,
-        },
+      const stopped = err instanceof ApiError && err.code === "ABORTED";
+      setMessages((prev) => [
+        ...prev,
+        { id: Date.now() + 1, role: "assistant", content: err instanceof Error ? err.message : "The question could not be answered.", failed: true, stopped },
       ]);
     } finally {
+      abortRef.current = null;
       setSearching(false);
       textareaRef.current?.focus();
     }
   };
 
-  const indexState: IndexState = analysisError
-    ? "failed"
-    : analysisComplete
-      ? "ready"
-      : jobState === "waiting" || jobState === "starting"
-        ? "queued"
-        : "indexing";
+  const clearHistory = async () => {
+    if (!owner || !name) return;
+    try {
+      await clearChatHistory(owner, name);
+      setMessages([]);
+      setHistoryError("");
+      setInspector(null);
+      toast("Conversation cleared");
+    } catch (err) {
+      setHistoryError(err instanceof Error ? err.message : "The conversation could not be cleared.");
+    } finally {
+      setConfirmClear(false);
+    }
+  };
 
-  const repoLabel = owner && name ? `${owner}/${name}` : "Repository";
-  const turns = groupTurns(messages);
+  /* ---------- inspector ---------- */
+  const openCite = useCallback(
+    (turnId: number, index: number) => {
+      const turn = turns.find((t) => t.question.id === turnId);
+      const hits = turn?.answer?.hits ?? [];
+      if (!hits[index]) return;
+      setInspector({ kind: "cite", hits, index, turn: turnId });
+      setDrawerOpen(false);
+    },
+    [turns],
+  );
+  const openFile = useCallback((path: string) => {
+    setInspector({ kind: "file", path });
+    setDrawerOpen(false);
+  }, []);
+  const stepSource = useCallback((index: number) => {
+    setInspector((cur) => (cur?.kind === "cite" && cur.hits[index] ? { ...cur, index } : cur));
+  }, []);
+  const attach = (path: string, range?: { start: number; end: number }) => {
+    setChips((prev) => (prev.some((c) => c.path === path) ? prev : [...prev, { path, range }]));
+    if (!desktop) setInspector(null);
+    requestAnimationFrame(() => textareaRef.current?.focus());
+  };
+
+  /* ---------- keyboard ---------- */
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setPaletteOpen((o) => !o);
+        return;
+      }
+      if (e.ctrlKey && e.key === "\\") {
+        e.preventDefault();
+        toggleSidebar();
+        return;
+      }
+      if (paletteOpen || shortcutsOpen || isTyping(e.target) || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key === "/") {
+        e.preventDefault();
+        textareaRef.current?.focus();
+      } else if (e.key === "?") {
+        setShortcutsOpen(true);
+      } else if (e.key === "Escape" && inspector && !graphFile) {
+        if (inspectorExpanded) setInspectorExpanded(false);
+        else setInspector(null);
+      } else if ((e.key === "[" || e.key === "]") && inspector?.kind === "cite") {
+        stepSource(inspector.index + (e.key === "]" ? 1 : -1));
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [paletteOpen, shortcutsOpen, inspector, inspectorExpanded, graphFile, stepSource, toggleSidebar]);
+
+  /* ---------- palette ---------- */
+  const { repos } = useRepositories(paletteOpen);
+  const commands = useMemo<Command[]>(() => {
+    const list: Command[] = [
+      { id: "ask", group: "Actions", label: "Ask a question", hint: "/", icon: <MessageSquare size={14} />, run: () => textareaRef.current?.focus() },
+      { id: "sidebar", group: "Actions", label: sidebarOpen ? "Hide sidebar" : "Show sidebar", hint: "Ctrl \\", icon: <PanelLeft size={14} />, run: toggleSidebar },
+      ...(inspector ? [{ id: "close-insp", group: "Actions", label: "Close source inspector", hint: "Esc", icon: <PanelRight size={14} />, run: () => setInspector(null) }] : []),
+      { id: "agent", group: "Actions", label: agentMode ? "Switch to search mode" : "Switch to agent mode", icon: <Search size={14} />, run: () => setAgentMode((a) => !a) },
+      ...(owner && name ? [{ id: "impact", group: "Actions", label: "Open impact analysis", icon: <GitFork size={14} />, run: () => router.push(`/impact?owner=${encodeURIComponent(owner)}&repo=${encodeURIComponent(name)}`) }] : []),
+      ...(turns.length ? [{ id: "clear", group: "Actions", label: "Clear conversation", icon: <Trash2 size={14} />, run: () => { setSidebarOpen(true); setConfirmClear(true); } }] : []),
+      { id: "keys", group: "Actions", label: "Keyboard shortcuts", hint: "?", icon: <Keyboard size={14} />, run: () => setShortcutsOpen(true) },
+      ...turns.map((t) => ({
+        id: `q-${t.question.id}`,
+        group: "Questions",
+        label: t.question.content,
+        icon: <MessageSquare size={14} />,
+        run: () => document.getElementById(`turn-${t.question.id}`)?.scrollIntoView({ behavior: "smooth", block: "start" }),
+      })),
+      ...(files?.paths ?? []).map((p) => ({ id: `f-${p}`, group: "Files", label: p.split("/").pop() ?? p, hint: p.split("/").slice(0, -1).join("/"), keywords: p, icon: <FileText size={14} />, run: () => openFile(p) })),
+      ...(repos ?? [])
+        .filter((r) => `${r.owner}/${r.repo}` !== repoLabel)
+        .map((r) => ({ id: `r-${r.owner}/${r.repo}`, group: "Repositories", label: `${r.owner}/${r.repo}`, icon: <Mark size={14} />, run: () => router.push(workspaceHref(r.repourl)) })),
+    ];
+    return list;
+  }, [sidebarOpen, toggleSidebar, inspector, agentMode, owner, name, router, turns, files, repos, repoLabel, openFile]);
+
+  useEffect(() => {
+    window.localStorage.setItem(KEYS.agent, agentMode ? "1" : "0");
+  }, [agentMode]);
+
+  const indexState: IndexState = analysisError ? "failed" : analysisComplete ? "ready" : jobState === "waiting" || jobState === "starting" ? "queued" : "indexing";
+  const activeCite = inspector?.kind === "cite" ? inspector : null;
+  const activePath = inspector?.kind === "file" ? inspector.path : activeCite ? activeCite.hits[activeCite.index]?.path : null;
+
+  /* ---------- render ---------- */
+  const sidebar = (
+    <Sidebar
+      ready={analysisComplete}
+      repo={repo}
+      owner={owner}
+      name={name}
+      result={analysisResult}
+      indexState={indexState}
+      stage={analysisStage}
+      percent={analysisProgress}
+      filter={filter}
+      onFilter={setFilter}
+      turns={turns.map((t) => ({ id: t.question.id, text: t.question.content, failed: Boolean(t.answer?.failed) }))}
+      activeTurn={activeTurn}
+      onJump={(id) => {
+        setDrawerOpen(false);
+        document.getElementById(`turn-${id}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+      }}
+      files={files}
+      filesError={filesError}
+      activePath={activePath ?? null}
+      onOpenFile={openFile}
+      onNewQuestion={() => {
+        setDrawerOpen(false);
+        textareaRef.current?.focus();
+      }}
+      onPalette={() => setPaletteOpen(true)}
+      confirmClear={confirmClear}
+      onConfirmClear={setConfirmClear}
+      onClear={clearHistory}
+      historyError={historyError}
+      busy={searching}
+    />
+  );
+
+  const inspectorEl = inspector && owner && name && (
+    <SourceInspector
+      key={inspector.kind === "file" ? `f:${inspector.path}` : `c:${inspector.turn}`}
+      owner={owner}
+      repo={name}
+      repoUrl={repo}
+      target={inspector}
+      expanded={inspectorExpanded}
+      onExpand={setInspectorExpanded}
+      onNavigate={stepSource}
+      onClose={() => {
+        setInspector(null);
+        setInspectorExpanded(false);
+      }}
+      onDependencies={setGraphFile}
+      onAttach={attach}
+      mobile={!desktop}
+    />
+  );
 
   return (
-    <AppShell
-      fill
-      repo={{
-        label: repoLabel,
-        state: indexState,
-        stateLabel: wasCancelled ? "Cancelled" : indexState === "indexing" ? `Indexing ${analysisProgress}%` : undefined,
-      }}
-      rail={
-        <Rail
-          repo={repo}
-          owner={owner}
-          name={name}
-          percent={analysisProgress}
-          repoLabel={repoLabel}
-          indexState={indexState}
-          wasCancelled={wasCancelled}
-          result={analysisResult}
-          stage={analysisStage}
-          failed={Boolean(analysisError)}
-          files={repoStructure}
-          filesLoading={structureLoading}
-          onSelectFile={setGraphFile}
-        />
-      }
-    >
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className={`${PAGE_WIDTH} pb-16 pt-8 lg:pt-10`}>
-          {!analysisComplete ? (
-            <IndexingView
-              repoLabel={repoLabel}
-              stage={analysisStage}
-              percent={analysisProgress}
-              message={progressMessage}
-              elapsed={elapsed}
-              error={analysisError}
-              wasCancelled={wasCancelled}
-              onRetry={retry}
-              onCancel={cancel}
-              canCancel={Boolean(jobId) && !cancelling}
-              cancelling={cancelling}
-              notices={
-                <>
-                  {cancelError && <Notice>{cancelError}</Notice>}
-                  {jobState === "waiting" && !workerOnline && (
-                    <Notice>
-                      No worker is running, so this job is waiting in the queue. Start the backend with{" "}
-                      <code className="code">npm run dev</code> (it runs the worker too), or run{" "}
-                      <code className="code">npm run worker</code> if the API was started with RUN_WORKER=false.
-                    </Notice>
-                  )}
-                  {connectionError && <Notice>{connectionError} Retrying…</Notice>}
-                </>
-              }
-              logs={jobLogs}
-            />
-          ) : turns.length === 0 ? (
-            <EmptyState name={name || repoLabel} result={analysisResult} onAsk={askQuestion} />
-          ) : (
-            <div>
-              <div className="mb-4 flex items-center justify-end gap-3">
-                {historyError && <span className="text-sm text-rose-ink">{historyError}</span>}
-                <button type="button" onClick={clearHistory} disabled={searching} className="text-sm text-dim underline-offset-4 hover:underline focus-visible:underline disabled:opacity-50">
-                  Clear history
-                </button>
-              </div>
-              {turns.map((turn, index) => (
-                <Turn
-                  key={turn.question.id}
-                  question={turn.question}
-                  answer={turn.answer}
-                  pending={!turn.answer && searching && index === turns.length - 1}
-                />
-              ))}
-            </div>
-          )}
+    <div className="flex h-dvh flex-col overflow-hidden bg-bg">
+      <a href="#conversation" className="sr-only rounded-sm bg-accent px-4 py-2 text-sm font-medium text-accent-fg focus:not-sr-only focus:fixed focus:left-3 focus:top-2 focus:z-[90]">
+        Skip to conversation
+      </a>
+
+      {/* ---------- top bar ---------- */}
+      <header className="flex h-12 shrink-0 items-center gap-1 border-b border-line bg-sidebar px-2">
+        <button type="button" onClick={toggleSidebar} aria-label="Toggle sidebar" title="Toggle sidebar  Ctrl \" aria-expanded={desktop ? sidebarOpen : drawerOpen} className={iconButton("", "sm")}>
+          <PanelLeft size={16} aria-hidden />
+        </button>
+        <Link href="/dashboard" aria-label="All repositories" className="press grid h-8 w-8 place-items-center rounded-sm hover:bg-surface-2">
+          <Mark size={18} />
+        </Link>
+        <span className="text-faint" aria-hidden>
+          /
+        </span>
+        <RepositorySwitcher owner={owner || "owner"} name={name || "repository"} />
+        <StatusChip state={indexState} label={wasCancelled ? "Cancelled" : indexState === "indexing" ? `Indexing ${analysisProgress}%` : undefined} className="ml-1 hidden md:inline-flex" />
+
+        <div className="ml-auto flex items-center gap-1">
+          <button type="button" onClick={() => setPaletteOpen(true)} className="press hidden h-8 items-center gap-2 rounded-sm border border-line bg-surface pl-2.5 pr-1.5 text-[12.5px] text-faint hover:border-line-strong hover:text-dim md:flex">
+            <Search size={13} aria-hidden />
+            <span className="w-28 text-left lg:w-40">Search…</span>
+            <kbd className="kbd">⌘K</kbd>
+          </button>
+          <button type="button" onClick={() => setPaletteOpen(true)} aria-label="Search and commands" className={iconButton("md:hidden", "sm")}>
+            <CommandIcon size={15} aria-hidden />
+          </button>
+          <button type="button" onClick={() => setShortcutsOpen(true)} aria-label="Keyboard shortcuts" title="Keyboard shortcuts  ?" className={iconButton("max-md:hidden", "sm")}>
+            <Keyboard size={15} aria-hidden />
+          </button>
+          <ThemeToggle className="!h-8 !w-8" />
+          <UserMenu />
         </div>
+      </header>
+
+      <div className="relative flex min-h-0 flex-1">
+        {/* ---------- sidebar (desktop) ---------- */}
+        {desktop && sidebarOpen && (
+          <div className="panel-in-left relative shrink-0 border-r border-line bg-sidebar" style={{ width: sidebarW }}>
+            <aside id="ws-sidebar" aria-label="Repository navigation" className="h-full">
+              {sidebar}
+            </aside>
+            <Resizer edge="right" width={sidebarW} size={SIDEBAR} label="Resize sidebar" controls="ws-sidebar" onResize={setSidebarW} onCommit={(w) => { setSidebarW(w); persist(KEYS.sidebar, w); }} />
+          </div>
+        )}
+
+        {/* ---------- conversation ---------- */}
+        <main id="conversation" className="flex min-w-0 flex-1 flex-col">
+          <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto">
+            {!analysisComplete ? (
+              <IndexingTimeline
+                repoLabel={repoLabel}
+                stage={analysisStage}
+                percent={analysisProgress}
+                message={progressMessage}
+                elapsed={elapsed}
+                error={analysisError}
+                waiting={jobState === "waiting"}
+                onRetry={() => setRunId((id) => id + 1)}
+                onCancel={cancel}
+                canCancel={Boolean(jobId) && !cancelling}
+                cancelling={cancelling}
+                logs={jobLogs}
+                notices={
+                  <>
+                    {cancelError && <Notice>{cancelError}</Notice>}
+                    {jobState === "waiting" && !workerOnline && (
+                      <Notice>
+                        No worker is running, so this job is waiting in the queue. Start the backend with <code className="code">npm run dev</code> (it runs the worker too), or run{" "}
+                        <code className="code">npm run worker</code> if the API was started with RUN_WORKER=false.
+                      </Notice>
+                    )}
+                    {connectionError && <Notice>{connectionError} Retrying…</Notice>}
+                  </>
+                }
+              />
+            ) : (
+              <div className="mx-auto w-full max-w-[760px] px-5 pb-10 sm:px-8">
+                {turns.length === 0 ? (
+                  <EmptyConversation name={name || repoLabel} files={analysisResult?.files} chunks={analysisResult?.chunks} onAsk={(q) => askQuestion(q)} />
+                ) : (
+                  <div className="pt-6">
+                    {turns.map((turn, i) => (
+                      <TurnView
+                        key={turn.question.id}
+                        turn={turn}
+                        pending={!turn.answer && searching && i === turns.length - 1}
+                        last={i === turns.length - 1}
+                        activeSource={activeCite?.turn === turn.question.id ? activeCite.index : null}
+                        onCite={openCite}
+                        onRetry={(q) => askQuestion(q)}
+                        onAsk={(q) => askQuestion(q)}
+                      />
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
+          <ChatComposer
+            textareaRef={textareaRef}
+            value={input}
+            onChange={setInput}
+            onSubmit={() => askQuestion()}
+            onStop={() => abortRef.current?.abort()}
+            ready={analysisComplete}
+            busy={searching}
+            agentMode={agentMode}
+            onAgentMode={setAgentMode}
+            files={files?.paths ?? []}
+            chips={chips}
+            onRemoveChip={(p) => setChips((prev) => prev.filter((c) => c.path !== p))}
+            repoLabel={name || repoLabel}
+          />
+        </main>
+
+        {/* ---------- source inspector ---------- */}
+        {inspectorEl && desktop && !inspectorExpanded && (
+          <div className="panel-in-right relative shrink-0 border-l border-line" style={{ width: inspectorW }}>
+            <Resizer edge="left" width={inspectorW} size={INSPECTOR} label="Resize source inspector" onResize={setInspectorW} onCommit={(w) => { setInspectorW(w); persist(KEYS.inspector, w); }} />
+            {inspectorEl}
+          </div>
+        )}
+        {inspectorEl && desktop && inspectorExpanded && (
+          <div className="fade-in fixed inset-x-0 bottom-0 top-12 z-40 bg-bg" role="dialog" aria-modal="true" aria-label="Source, full screen">
+            {inspectorEl}
+          </div>
+        )}
+        {inspectorEl && !desktop && (
+          <div className="fixed inset-0 z-50 flex justify-end">
+            <div className="fade-in absolute inset-0 bg-black/45 max-md:hidden" onClick={() => setInspector(null)} aria-hidden />
+            <div role="dialog" aria-modal="true" aria-label="Source" className="panel-in-right relative h-full w-full md:w-[min(560px,92vw)] md:border-l md:border-line">
+              {inspectorEl}
+            </div>
+          </div>
+        )}
       </div>
 
-      <Composer
-        textareaRef={textareaRef}
-        value={input}
-        onChange={setInput}
-        onSubmit={() => askQuestion()}
-        ready={analysisComplete}
-        busy={searching}
-        agentMode={agentMode}
-        onAgentMode={setAgentMode}
-      />
-
-      {graphFile && owner && name && (
-        <DependencyPanel owner={owner} repo={name} file={graphFile} onClose={() => setGraphFile(null)} />
+      {/* ---------- drawer (tablet + phone) ---------- */}
+      {!desktop && drawerOpen && (
+        <Drawer onClose={() => setDrawerOpen(false)}>{sidebar}</Drawer>
       )}
-    </AppShell>
+
+      <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} commands={commands} />
+      <ShortcutsDialog open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
+
+      {graphFile && owner && name && <DependencyPanel owner={owner} repo={name} file={graphFile} onClose={() => setGraphFile(null)} />}
+    </div>
   );
 }
 
 /* =========================================================
-   RAIL
+   SIDEBAR
 ========================================================= */
 
-function RailSection({ title, meta, children }: { title: string; meta?: ReactNode; children: ReactNode }) {
+function SideSection({ title, meta, children, defaultOpen = true, action }: { title: string; meta?: ReactNode; children: ReactNode; defaultOpen?: boolean; action?: ReactNode }) {
+  const [open, setOpen] = useState(defaultOpen);
   return (
-    <section className="border-b border-line px-4 py-5">
-      <div className="mb-3 flex items-baseline justify-between gap-2">
-        <h2 className="h-label">{title}</h2>
-        {meta && <span className="tnum truncate text-[12px] text-faint">{meta}</span>}
+    <section className="border-t border-line first:border-t-0">
+      <div className="flex h-9 items-center gap-1 pl-2 pr-2">
+        <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="flex min-w-0 flex-1 items-center gap-1 rounded-sm py-1 text-left text-[11.5px] font-medium text-faint hover:text-dim">
+          <ChevronRight size={12} className={`shrink-0 transition-transform duration-150 ${open ? "rotate-90" : ""}`} aria-hidden />
+          <span className="truncate">{title}</span>
+          {meta && <span className="tnum ml-1 truncate font-mono font-normal">{meta}</span>}
+        </button>
+        {action}
       </div>
-      {children}
+      <div className="disclosure" data-open={open} inert={!open}>
+        <div>
+          <div className="px-1.5 pb-3">{children}</div>
+        </div>
+      </div>
     </section>
   );
 }
 
-// GitHub's social card for the repository (description, contributors, stars), shown as the
-// rail's cover. Hidden if GitHub has none to serve (a private repo, or offline).
-function RepoCover({ owner, name }: { owner: string; name: string }) {
-  const [state, setState] = useState<"loading" | "ready" | "failed">("loading");
-  if (!owner || !name || state === "failed") return null;
-  return (
-    <div className="relative aspect-2/1 overflow-hidden rounded-md border border-line bg-surface-2">
-      {state === "loading" && <div className="absolute inset-0 animate-pulse bg-surface-2" aria-hidden />}
-      {/* GitHub renders and caches this card; next/image would only add a proxy hop. */}
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        src={`https://opengraph.githubassets.com/1/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`}
-        alt={`GitHub card for ${owner}/${name}`}
-        width={1200}
-        height={600}
-        decoding="async"
-        referrerPolicy="no-referrer"
-        onLoad={() => setState("ready")}
-        onError={() => setState("failed")}
-        className={`h-full w-full object-cover transition-opacity duration-300 ${state === "ready" ? "opacity-100" : "opacity-0"}`}
-      />
-    </div>
-  );
-}
-
-function OwnerAvatar({ owner }: { owner: string }) {
-  const [failed, setFailed] = useState(false);
-  return (
-    <span className="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-md border border-line bg-surface-2 text-[15px] font-semibold text-dim">
-      {failed || !owner ? (
-        (owner || "?").slice(0, 1).toUpperCase()
-      ) : (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          src={`https://github.com/${encodeURIComponent(owner)}.png?size=80`}
-          alt=""
-          width={40}
-          height={40}
-          decoding="async"
-          referrerPolicy="no-referrer"
-          onError={() => setFailed(true)}
-          className="h-full w-full object-cover"
-        />
-      )}
-    </span>
-  );
-}
-
-function Rail({
+function Sidebar({
+  ready,
   repo,
   owner,
   name,
-  repoLabel,
-  indexState,
-  wasCancelled,
   result,
+  indexState,
   stage,
   percent,
-  failed,
+  filter,
+  onFilter,
+  turns,
+  activeTurn,
+  onJump,
   files,
-  filesLoading,
-  onSelectFile,
+  filesError,
+  activePath,
+  onOpenFile,
+  onNewQuestion,
+  onPalette,
+  confirmClear,
+  onConfirmClear,
+  onClear,
+  historyError,
+  busy,
 }: {
+  ready: boolean;
   repo: string;
   owner: string;
   name: string;
-  repoLabel: string;
+  result: { files: number; chunks: number } | null;
   indexState: IndexState;
-  wasCancelled: boolean;
-  result: { files: number; chunks: number } | null;
   stage: string;
   percent: number;
-  failed: boolean;
-  files: string[];
-  filesLoading: boolean;
-  onSelectFile: (path: string) => void;
-}) {
-  const steps = STAGE_ORDER.map((key) => stageStatus(key, stage, failed)) as Parameters<typeof PipelineScene>[0]["steps"];
-  const complete = stage === "completed";
-  const running = STAGE_ORDER.find((key, i) => steps[i] === "running");
-
-  return (
-    <div className="flex flex-col">
-      <section className="space-y-4 border-b border-line px-4 pb-5 pt-4">
-        <RepoCover owner={owner} name={name} />
-
-        <div className="flex items-center gap-3">
-          <OwnerAvatar owner={owner} />
-          <div className="min-w-0 flex-1">
-            <div className="truncate text-[12px] text-faint">{owner || "Repository"}</div>
-            <h2 className="truncate font-display text-[16px] font-semibold leading-tight text-fg" title={repoLabel}>
-              {name || repoLabel}
-            </h2>
-          </div>
-        </div>
-
-        <div className="flex items-center justify-between gap-2">
-          <StatusChip state={indexState} label={wasCancelled ? "Cancelled" : undefined} />
-          {repo && (
-            <a href={repo} target="_blank" rel="noreferrer" className="link-draw inline-flex items-center gap-1.5 text-[13px] text-dim hover:text-fg">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/icons/github.svg" alt="" width={14} height={14} className="mark-ink h-3.5 w-3.5" />
-              View on GitHub
-              <ExternalLink size={12} aria-hidden />
-            </a>
-          )}
-        </div>
-
-        {result && (
-          <dl className="grid grid-cols-2 gap-2">
-            {[
-              { label: "Files", value: result.files },
-              { label: "Chunks", value: result.chunks },
-            ].map((stat) => (
-              <div key={stat.label} className="rounded-md border border-line bg-surface px-3.5 py-3">
-                <dt className="text-[13px] text-faint">{stat.label}</dt>
-                <dd className="tnum mt-1 font-display text-[26px] font-semibold leading-none text-fg">{stat.value.toLocaleString()}</dd>
-              </div>
-            ))}
-          </dl>
-        )}
-      </section>
-
-      <RailSection
-        title="Pipeline"
-        meta={failed ? "Stopped" : complete ? "All steps done" : running ? `${STAGES[running].name}, ${percent}%` : "Queued"}
-      >
-        <PipelineScene
-          steps={steps}
-          complete={complete}
-          label={failed ? "Indexing pipeline, stopped" : complete ? "Indexing pipeline, complete" : `Indexing pipeline, ${running ? STAGES[running].name : "queued"}`}
-        />
-        <ol className="mt-4 space-y-2">
-          {STAGE_ORDER.map((key) => {
-            const status = stageStatus(key, stage, failed);
-            return (
-              <li key={key} className="flex items-center gap-2.5 text-[13px]">
-                <span
-                  className={`h-2 w-2 shrink-0 rounded-full ${
-                    status === "complete" ? STAGES[key].fill : status === "running" ? `${STAGES[key].fill} animate-pulse` : status === "failed" ? "bg-err" : "border border-line-strong"
-                  }`}
-                  aria-hidden
-                />
-                <span className={status === "queued" ? "text-faint" : "text-dim"}>{STAGES[key].name}</span>
-                <span className="ml-auto text-[12px] text-faint">
-                  {status === "complete" ? "Done" : status === "running" ? "Working" : status === "failed" ? <span className="text-err">Failed</span> : ""}
-                </span>
-              </li>
-            );
-          })}
-        </ol>
-      </RailSection>
-
-      {(files.length > 0 || filesLoading) && (
-        <RailSection title="Files" meta={filesLoading ? undefined : `${files.length.toLocaleString()} indexed`}>
-          {filesLoading ? (
-            <div className="flex items-center gap-2 text-[13px] text-faint">
-              <Loader2 size={13} className="animate-spin" aria-hidden />
-              Loading files…
-            </div>
-          ) : (
-            <FileTree paths={files} onSelect={onSelectFile} />
-          )}
-        </RailSection>
-      )}
-    </div>
-  );
-}
-
-/* =========================================================
-   INDEXING VIEW
-   The spectrum (one colour per stage) is revealed as the job advances.
-========================================================= */
-
-function IndexingView({
-  repoLabel,
-  stage,
-  percent,
-  message,
-  elapsed,
-  error,
-  wasCancelled,
-  onRetry,
-  onCancel,
-  canCancel,
-  cancelling,
-  notices,
-  logs,
-}: {
-  repoLabel: string;
-  stage: string;
-  percent: number;
-  message: string;
-  elapsed: string | null;
-  error: string;
-  wasCancelled: boolean;
-  onRetry: () => void;
-  onCancel: () => void;
-  canCancel: boolean;
-  cancelling: boolean;
-  notices: ReactNode;
-  logs: string[];
-}) {
-  const failed = Boolean(error);
-
-  return (
-    <motion.section {...enter}>
-      {/* Title on the left, the live figure and the one action on the right. */}
-      <header className="flex flex-wrap items-end justify-between gap-x-10 gap-y-4">
-        <div className="min-w-0">
-          <h1 className={TITLE}>{failed ? (wasCancelled ? "Indexing cancelled" : "Indexing stopped") : "Reading the repository"}</h1>
-          <p className="mt-2 max-w-[72ch] text-[15px] leading-7 text-dim">
-            {failed
-              ? wasCancelled
-                ? `${repoLabel} was not indexed. Start again when you are ready.`
-                : error
-              : `Downloading ${repoLabel}, splitting it into chunks and embedding them. You can ask questions as soon as it finishes.`}
-          </p>
-        </div>
-
-        <div className="flex items-center gap-5">
-          {!failed && (
-            <div className="text-right">
-              <div className="tnum font-display text-[28px] font-semibold leading-none text-fg">{percent}%</div>
-              {elapsed && <div className="tnum mt-1 text-[12px] text-faint">{elapsed} elapsed</div>}
-            </div>
-          )}
-          {failed ? (
-            <button type="button" onClick={onRetry} className={button("primary", "sm")}>
-              <RotateCcw size={14} aria-hidden />
-              {wasCancelled ? "Index again" : "Try again"}
-            </button>
-          ) : (
-            <button type="button" onClick={onCancel} disabled={!canCancel} className={button("ghost", "sm")}>
-              {cancelling ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <X size={14} aria-hidden />}
-              {cancelling ? "Cancelling…" : "Cancel indexing"}
-            </button>
-          )}
-        </div>
-      </header>
-
-      {/* Spectrum track: five equal stage segments, coloured up to the current progress. */}
-      <div className="mt-10 rounded-md border border-line bg-surface" aria-hidden={failed}>
-        <div className="p-5 pb-0">
-          <div
-            role="progressbar"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={percent}
-            aria-label="Indexing progress"
-            className="relative h-2 overflow-hidden rounded-full bg-surface-2"
-          >
-            <motion.div
-              className={`spectrum absolute inset-0 ${failed ? "opacity-40 grayscale" : ""}`}
-              initial={{ clipPath: "inset(0 100% 0 0)" }}
-              animate={{ clipPath: `inset(0 ${100 - Math.max(percent, failed ? 0 : 2)}% 0 0)` }}
-              transition={{ duration: 0.6, ease: EASE }}
-            />
-          </div>
-        </div>
-
-        <ol className="hidden grid-cols-5 sm:grid">
-          {STAGE_ORDER.map((key) => {
-            const status = stageStatus(key, stage, failed);
-            return (
-              <li key={key} className="min-w-0 px-5 py-4">
-                <div className={`flex items-center gap-1.5 text-[14px] font-medium ${status === "queued" ? "text-faint" : status === "failed" ? "text-err" : STAGES[key].ink}`}>
-                  {status === "complete" && <Check size={14} className="shrink-0" aria-hidden />}
-                  {status === "failed" && <AlertTriangle size={14} className="shrink-0" aria-hidden />}
-                  {status === "running" && <Loader2 size={14} className="shrink-0 animate-spin" aria-hidden />}
-                  <span className="truncate">{STAGES[key].name}</span>
-                </div>
-                <div className="mt-0.5 truncate text-[12px] text-faint">
-                  {status === "complete" ? "Done" : status === "running" ? "In progress" : status === "failed" ? "Failed here" : "Waiting"}
-                </div>
-              </li>
-            );
-          })}
-        </ol>
-
-        {!failed && (
-          <div className="mt-4 border-t border-line px-5 py-3 text-[14px] text-fg sm:mt-0" aria-live="polite">
-            {/* Phones show the current step here instead of the five columns. */}
-            {STAGE_ORDER.includes(stage as Stage) && (
-              <span className="mr-2 text-faint sm:hidden">
-                {STAGES[stage as Stage].name}, step {STAGE_ORDER.indexOf(stage as Stage) + 1} of {STAGE_ORDER.length}:
-              </span>
-            )}
-            {message}
-          </div>
-        )}
-      </div>
-
-      {notices}
-
-      {logs.length > 0 && (
-        <details className="group mt-10 border-t border-line pt-4">
-          <summary className="flex cursor-pointer list-none items-center gap-1.5 text-[13px] text-dim hover:text-fg [&::-webkit-details-marker]:hidden">
-            <ChevronRight size={14} className="transition-transform group-open:rotate-90" aria-hidden />
-            Worker log ({logs.length} {logs.length === 1 ? "line" : "lines"})
-          </summary>
-          <pre className="code mt-3 max-h-64 overflow-auto rounded-md border border-line bg-surface p-3 text-[12px] leading-5 text-dim">
-            {logs.map((line) => line.replace(/^\S+T(\d\d:\d\d:\d\d)\.\d+Z\s+/, "$1  ")).join("\n")}
-          </pre>
-        </details>
-      )}
-    </motion.section>
-  );
-}
-
-/* =========================================================
-   EMPTY STATE
-========================================================= */
-
-const stagger = {
-  hidden: {},
-  show: { transition: { staggerChildren: 0.07, delayChildren: 0.05 } },
-};
-const rise = {
-  hidden: { opacity: 0, y: 10 },
-  show: { opacity: 1, y: 0, transition: { duration: 0.34, ease: EASE } },
-};
-
-function EmptyState({
-  name,
-  result,
-  onAsk,
-}: {
-  name: string;
-  result: { files: number; chunks: number } | null;
-  onAsk: (question: string) => void;
-}) {
-  const group = (title: string, hint: string, Icon: LucideIcon, questions: string[]) => (
-    <motion.div variants={rise} className="rounded-lg border border-line bg-surface p-5 sm:p-6">
-      <div className="flex items-center gap-3">
-        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-md bg-accent-soft text-accent-text">
-          <Icon size={18} aria-hidden />
-        </span>
-        <div>
-          <h2 className="h-label !text-fg">{title}</h2>
-          <p className="mt-0.5 text-[13px] text-faint">{hint}</p>
-        </div>
-      </div>
-      <ul className="mt-4 space-y-2">
-        {questions.map((q) => (
-          <li key={q}>
-            <button
-              type="button"
-              onClick={() => onAsk(q)}
-              className="group flex w-full items-center gap-3 rounded-md border border-line bg-bg px-4 py-3.5 text-left text-[15px] leading-6 text-dim transition-[transform,border-color,color] duration-200 hover:-translate-y-0.5 hover:border-line-strong hover:text-fg active:translate-y-0 active:scale-[0.99]"
-            >
-              <span className="flex-1">{q}</span>
-              <ArrowUpRight size={16} className="shrink-0 text-faint transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-accent-text" aria-hidden />
-            </button>
-          </li>
-        ))}
-      </ul>
-    </motion.div>
-  );
-
-  return (
-    <motion.section variants={stagger} initial="hidden" animate="show">
-      <motion.div variants={rise} className="relative overflow-hidden rounded-lg border border-line bg-surface p-6 sm:p-9">
-        <motion.span
-          aria-hidden
-          className="absolute inset-x-0 top-0 h-0.5 origin-left bg-accent"
-          initial={{ scaleX: 0 }}
-          animate={{ scaleX: 1 }}
-          transition={{ duration: 0.9, ease: EASE, delay: 0.15 }}
-        />
-        <p className="inline-flex items-center gap-2 text-[13px] font-medium text-accent-text">
-          <span className="relative flex h-2 w-2" aria-hidden>
-            <span className="absolute inset-0 animate-ping rounded-full bg-accent opacity-60" />
-            <span className="relative h-2 w-2 rounded-full bg-accent" />
-          </span>
-          Indexed and ready
-        </p>
-        <h1 className="h-page h-page--xl mt-4">
-          Ask <span className="font-mono text-[0.86em] font-medium text-accent-text">{name}</span> anything
-        </h1>
-        <p className="mt-4 text-[16px] leading-7 text-dim">Every answer cites the files and lines it came from.</p>
-        {result && (
-          <dl className="mt-7 grid max-w-md grid-cols-2 gap-3">
-            {[
-              { label: "Files indexed", value: result.files },
-              { label: "Code chunks", value: result.chunks },
-            ].map((stat) => (
-              <div key={stat.label} className="rounded-md border border-line bg-bg px-4 py-3.5">
-                <dt className="text-[13px] text-faint">{stat.label}</dt>
-                <dd className="tnum mt-1 font-display text-[30px] font-semibold leading-none text-fg">{stat.value.toLocaleString()}</dd>
-              </div>
-            ))}
-          </dl>
-        )}
-      </motion.div>
-
-      <div className="mt-5 grid gap-5 md:grid-cols-2">
-        {group("Quick answers", "Find a file or feature", Zap, STARTERS.quick)}
-        {group("Deep dives", "Flows, architecture, diagrams", Network, STARTERS.deep)}
-      </div>
-    </motion.section>
-  );
-}
-
-/* =========================================================
-   TURN (a question and its answer)
-========================================================= */
-
-function Turn({ question, answer, pending }: { question: ChatMessage; answer?: ChatMessage; pending: boolean }) {
-  const hits = answer?.hits ?? [];
-  const files = new Set(hits.map((hit) => hit.path)).size;
-  const agent = Boolean(answer?.steps && answer.steps.length > 0);
-  const citeLabel = (n: number) => {
-    const hit = hits[n - 1];
-    return hit ? `${hit.path}:${hit.startLine}-${hit.endLine}` : null;
-  };
-
-  return (
-    <motion.article
-      id={`turn-${question.id}`}
-      initial={{ opacity: 0, y: 12 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.36, ease: EASE }}
-      className="scroll-mt-6 [&+&]:mt-14"
-    >
-      <h2 className="h-page h-page--sm max-w-[90ch] text-pretty">
-        {question.content}
-      </h2>
-
-      <div className="mt-5 overflow-hidden rounded-lg border border-line bg-surface">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line bg-surface-2/50 px-5 py-3 text-[13px] text-faint sm:px-7">
-          <span className="font-semibold text-fg">Answer</span>
-          {answer && !answer.failed && (
-            <>
-              <span className="rounded-sm border border-line-strong px-1.5 py-px text-[12px] text-dim">{agent ? "Agent" : "Search"}</span>
-              {hits.length > 0 && (
-                <span>
-                  Based on {hits.length} code excerpt{hits.length === 1 ? "" : "s"} from {files} file{files === 1 ? "" : "s"}
-                </span>
-              )}
-            </>
-          )}
-        </div>
-
-        <div className="min-w-0 p-5 sm:p-7">
-          {pending && <Thinking />}
-
-          {answer?.failed && (
-            <div className="flex items-start gap-2.5 rounded-md border border-err/30 bg-err/[0.06] px-4 py-3 text-[14px] leading-6 text-fg">
-              <AlertTriangle size={16} className="mt-0.5 shrink-0 text-err" aria-hidden />
-              <div>
-                <div className="font-medium">This question could not be answered</div>
-                <div className="text-dim">{answer.content}</div>
-              </div>
-            </div>
-          )}
-
-          {answer?.steps && answer.steps.length > 0 && <AgentSteps steps={answer.steps} />}
-
-          {answer && !answer.failed && (
-            <>
-              <AnswerView content={answer.content} citeLabel={citeLabel} />
-              {answer.llmError && (
-                <p className="mt-5 text-[13px] text-warn">The written answer or its quality check is unavailable: {answer.llmError}</p>
-              )}
-            </>
-          )}
-        </div>
-      </div>
-
-      {answer && !answer.failed && answer.metrics && <QualityScorecard metrics={answer.metrics} />}
-    </motion.article>
-  );
-}
-
-function AgentSteps({ steps }: { steps: AgentStep[] }) {
-  return (
-    <details className="group mb-7 rounded-md border border-line bg-bg" open>
-      <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-[14px] font-medium text-fg [&::-webkit-details-marker]:hidden">
-        <ChevronRight size={15} className="text-faint transition-transform group-open:rotate-90" aria-hidden />
-        Investigation
-        <span className="font-normal text-faint">
-          {steps.length} tool call{steps.length === 1 ? "" : "s"}
-        </span>
-      </summary>
-      <ol className="relative mx-4 mb-4 border-l border-line-strong pl-5">
-        {steps.map((step, index) => (
-          <motion.li
-            key={index}
-            initial={{ opacity: 0, x: -6 }}
-            animate={{ opacity: 1, x: 0 }}
-            transition={{ duration: 0.28, ease: EASE, delay: Math.min(index, 8) * 0.06 }}
-            className="relative py-2 text-[14px] leading-6"
-          >
-            <span
-              className={`absolute -left-[26px] top-[14px] h-2.5 w-2.5 rounded-full border-2 border-bg ${step.ok ? "bg-accent" : "bg-err"}`}
-              aria-hidden
-            />
-            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-              <span className={`rounded-sm bg-surface-2 px-2 py-0.5 font-mono text-[13px] ${step.ok ? "text-fg" : "text-err"}`}>{step.tool}</span>
-              <span className="min-w-0 max-w-full truncate font-mono text-[13px] text-faint">{Object.values(step.args).join(", ")}</span>
-              <span className="tnum ml-auto text-[12px] text-faint">{step.ms < 1000 ? `${Math.round(step.ms)} ms` : `${(step.ms / 1000).toFixed(1)} s`}</span>
-            </div>
-            <p className="mt-0.5 text-dim">{step.summary}</p>
-          </motion.li>
-        ))}
-      </ol>
-    </details>
-  );
-}
-
-function Thinking() {
-  return (
-    <div aria-live="polite">
-      <div className="flex items-center gap-2 text-[15px] text-dim">
-        <Loader2 size={15} className="animate-spin text-accent-text" aria-hidden />
-        Searching the code and writing an answer…
-      </div>
-      <div className="mt-5 space-y-3" aria-hidden>
-        {[92, 84, 60].map((w) => (
-          <div key={w} className="h-3.5 animate-pulse rounded-sm bg-surface-2" style={{ width: `${w}%` }} />
-        ))}
-      </div>
-    </div>
-  );
-}
-
-/* =========================================================
-   COMPOSER
-========================================================= */
-
-function Composer({
-  textareaRef,
-  value,
-  onChange,
-  onSubmit,
-  ready,
-  busy,
-  agentMode,
-  onAgentMode,
-}: {
-  textareaRef: RefObject<HTMLTextAreaElement | null>;
-  value: string;
-  onChange: (value: string) => void;
-  onSubmit: () => void;
-  ready: boolean;
+  filter: string;
+  onFilter: (v: string) => void;
+  turns: { id: number; text: string; failed: boolean }[];
+  activeTurn: number | null;
+  onJump: (id: number) => void;
+  files: { paths: string[]; partial: boolean } | null;
+  filesError: string;
+  activePath: string | null;
+  onOpenFile: (p: string) => void;
+  onNewQuestion: () => void;
+  onPalette: () => void;
+  confirmClear: boolean;
+  onConfirmClear: (v: boolean) => void;
+  onClear: () => void;
+  historyError: string;
   busy: boolean;
-  agentMode: boolean;
-  onAgentMode: (on: boolean) => void;
 }) {
-  const canSend = ready && !busy && value.trim().length > 0;
+  const q = filter.trim().toLowerCase();
+  const shownTurns = q ? turns.filter((t) => t.text.toLowerCase().includes(q)) : turns;
+  const running = STAGE_ORDER.find((s) => s === stage) as Stage | undefined;
+
   return (
-    <div className="shrink-0 border-t border-line bg-bg">
-      <form
-        className={`${PAGE_WIDTH} py-3`}
-        onSubmit={(event) => {
-          event.preventDefault();
-          onSubmit();
-        }}
-      >
-        <div className="flex items-end gap-2 rounded-md border border-line-strong bg-surface p-1.5 transition-[border-color,box-shadow] focus-within:border-accent focus-within:shadow-[0_0_0_1px_var(--accent)]">
-          <label htmlFor="ask" className="sr-only">
-            Ask a question about this repository
-          </label>
-          <textarea
-            id="ask"
-            ref={textareaRef}
-            value={value}
-            onChange={(event) => onChange(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" && !event.shiftKey) {
-                event.preventDefault();
-                onSubmit();
-              }
-            }}
-            disabled={!ready}
-            placeholder={ready ? "Ask about a file, feature or flow" : "Questions open once indexing finishes"}
-            rows={1}
-            className="field-in-frame max-h-[200px] min-h-10 flex-1 resize-none bg-transparent px-2.5 py-2 text-[15px] leading-6 text-fg outline-none placeholder:truncate placeholder:text-faint disabled:cursor-not-allowed"
-          />
-          <button type="submit" disabled={!canSend} aria-label="Ask" className={button("primary", "sm", "w-9 px-0")}>
-            {busy ? <Loader2 size={16} className="animate-spin" aria-hidden /> : <ArrowUp size={16} aria-hidden />}
+    <div className="flex h-full flex-col">
+      <div className="space-y-2 p-2">
+        <button type="button" onClick={onNewQuestion} disabled={!ready} className={button("tonal", "sm", "w-full justify-start")}>
+          <Plus size={14} aria-hidden /> New question
+          <kbd className="kbd ml-auto">/</kbd>
+        </button>
+        <label className="flex h-8 items-center gap-2 rounded-sm border border-line bg-bg px-2.5 transition-colors focus-within:border-accent">
+          <Search size={13} className="shrink-0 text-faint" aria-hidden />
+          <span className="sr-only">Filter files and questions</span>
+          <input value={filter} onChange={(e) => onFilter(e.target.value)} placeholder="Filter files, questions" className="h-full min-w-0 flex-1 bg-transparent text-[12.5px] text-fg outline-none placeholder:text-faint" />
+          {filter ? (
+            <button type="button" onClick={() => onFilter("")} aria-label="Clear filter" className="text-faint hover:text-fg">
+              <X size={13} aria-hidden />
+            </button>
+          ) : (
+            <button type="button" onClick={onPalette} className="kbd" aria-label="Open command palette">
+              ⌘K
+            </button>
+          )}
+        </label>
+      </div>
+
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <SideSection title="Overview" defaultOpen={!ready || turns.length === 0}>
+          <div className="space-y-2.5 px-1.5 pt-0.5">
+            <div className="flex items-center justify-between">
+              <StatusChip state={indexState} />
+              {indexState === "indexing" && running && <span className="tnum font-mono text-[11.5px] text-faint">{STAGES[running].name} · {percent}%</span>}
+            </div>
+            {result && (
+              <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-sm border border-line bg-line">
+                {[
+                  ["files", result.files],
+                  ["chunks", result.chunks],
+                ].map(([k, v]) => (
+                  <div key={k} className="bg-sidebar px-2.5 py-1.5">
+                    <dd className="tnum font-mono text-[14px] text-fg">{Number(v).toLocaleString()}</dd>
+                    <dt className="text-[11px] text-faint">{k}</dt>
+                  </div>
+                ))}
+              </dl>
+            )}
+            <nav aria-label="Repository" className="-mx-1 grid">
+              {repo && <SideLink href={repo} external icon={<ExternalLink size={13} />}>View on GitHub</SideLink>}
+              {owner && name && <SideLink href={`/impact?owner=${encodeURIComponent(owner)}&repo=${encodeURIComponent(name)}`} icon={<GitFork size={13} />}>Impact analysis</SideLink>}
+              {repo && <SideLink href={`/details?repo=${encodeURIComponent(repo)}`} icon={<Info size={13} />}>Repository details</SideLink>}
+            </nav>
+          </div>
+        </SideSection>
+
+        <SideSection
+          title="Conversation"
+          meta={turns.length ? turns.length : undefined}
+          action={
+            turns.length > 0 && !confirmClear ? (
+              <button type="button" onClick={() => onConfirmClear(true)} disabled={busy} aria-label="Clear conversation" title="Clear conversation" className={iconButton("!h-6 !w-6", "sm")}>
+                <Trash2 size={12} aria-hidden />
+              </button>
+            ) : null
+          }
+        >
+          {confirmClear && (
+            <div role="alertdialog" aria-label="Clear conversation?" className="mx-1.5 mb-2 rounded-sm border border-line bg-bg p-2.5 text-[12.5px]">
+              <p className="text-fg">Delete this repository&apos;s saved questions and answers?</p>
+              <div className="mt-2 flex gap-1.5">
+                <button type="button" autoFocus onClick={onClear} className={button("danger", "xs")}>
+                  Delete
+                </button>
+                <button type="button" onClick={() => onConfirmClear(false)} className={button("ghost", "xs")}>
+                  Keep
+                </button>
+              </div>
+            </div>
+          )}
+          {historyError && <p className="px-1.5 pb-1 text-[12px] text-err">{historyError}</p>}
+          {turns.length === 0 ? (
+            <p className="px-1.5 text-[12.5px] leading-5 text-faint">{ready ? "No questions yet." : "Opens once indexing finishes."}</p>
+          ) : shownTurns.length === 0 ? (
+            <p className="px-1.5 text-[12.5px] text-faint">No question matches.</p>
+          ) : (
+            <ul>
+              {shownTurns.map((t) => (
+                <li key={t.id}>
+                  <button
+                    type="button"
+                    onClick={() => onJump(t.id)}
+                    aria-current={t.id === activeTurn ? "true" : undefined}
+                    className={`flex w-full items-start gap-2 rounded-sm px-1.5 py-1.5 text-left text-[12.5px] leading-[18px] transition-colors duration-100 ${t.id === activeTurn ? "bg-surface-2 text-fg" : "text-dim hover:bg-surface hover:text-fg"}`}
+                  >
+                    <span className={`mt-[6px] h-1.5 w-1.5 shrink-0 rounded-full ${t.failed ? "bg-err" : t.id === activeTurn ? "bg-accent" : "bg-line-strong"}`} aria-hidden />
+                    <span className="line-clamp-2">{t.text}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </SideSection>
+
+        <SideSection title="Files" meta={files ? `${files.paths.length.toLocaleString()}${files.partial ? "+" : ""}` : undefined}>
+          {!ready ? (
+            <p className="px-1.5 text-[12.5px] text-faint">Available once indexed.</p>
+          ) : filesError ? (
+            <p className="px-1.5 text-[12.5px] text-err">{filesError}</p>
+          ) : !files ? (
+            <div className="space-y-1.5 px-1.5" role="status" aria-label="Loading files">
+              {[70, 52, 64, 40].map((w, i) => (
+                <div key={i} className="h-3 animate-pulse rounded-xs bg-surface-2" style={{ width: `${w}%` }} />
+              ))}
+            </div>
+          ) : q && !files.paths.some((p) => p.toLowerCase().includes(q)) ? (
+            <div className="px-1.5 py-2">
+              <EmptySearchIllustration className="w-24" />
+              <p className="mt-2 text-[12.5px] text-dim">No file matches “{filter}”.</p>
+              <p className="mt-1 text-[12px] leading-5 text-faint">Try part of a file name, or ask a question: search also matches code by meaning.</p>
+            </div>
+          ) : (
+            <FileExplorer paths={files.paths} active={activePath} filter={filter} onOpen={onOpenFile} />
+          )}
+          {files?.partial && <p className="px-1.5 pt-1 text-[11.5px] text-faint">Large repository: the first files are listed. Use ⌘K to search.</p>}
+        </SideSection>
+      </div>
+    </div>
+  );
+}
+
+function SideLink({ href, children, icon, external = false }: { href: string; children: ReactNode; icon: ReactNode; external?: boolean }) {
+  const cls = "flex h-7 items-center gap-2 rounded-sm px-2 text-[12.5px] text-dim hover:bg-surface hover:text-fg";
+  return external ? (
+    <a href={href} target="_blank" rel="noopener noreferrer" className={cls}>
+      <span className="text-faint">{icon}</span>
+      {children}
+      <span className="sr-only">(opens in a new tab)</span>
+    </a>
+  ) : (
+    <Link href={href} className={cls}>
+      <span className="text-faint">{icon}</span>
+      {children}
+    </Link>
+  );
+}
+
+function Drawer({ onClose, children }: { onClose: () => void; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    document.addEventListener("keydown", onKey);
+    ref.current?.querySelector<HTMLElement>("button, a, input")?.focus();
+    return () => document.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  return (
+    <div className="fixed inset-0 z-50">
+      <div className="fade-in absolute inset-0 bg-black/45" onClick={onClose} aria-hidden />
+      <div ref={ref} role="dialog" aria-modal="true" aria-label="Repository navigation" className="panel-in-left absolute inset-y-0 left-0 flex w-[min(320px,86vw)] flex-col border-r border-line bg-sidebar">
+        <div className="flex h-12 shrink-0 items-center justify-between border-b border-line px-2">
+          <span className="pl-1.5 text-[13px] font-medium text-fg">Navigation</span>
+          <button type="button" onClick={onClose} aria-label="Close navigation" className={iconButton("", "sm")}>
+            <X size={16} aria-hidden />
           </button>
         </div>
-        <div className="mt-1.5 flex items-center gap-3 px-1 text-[12px] text-faint">
-          <label className="flex cursor-pointer items-center gap-1.5 text-dim">
-            <input type="checkbox" checked={agentMode} onChange={(event) => onAgentMode(event.target.checked)} disabled={busy} />
-            Agent mode
-          </label>
-          <span className="hidden sm:inline">
-            {agentMode
-              ? "Uses tools (search, read file, symbols, references, dependency graph). Slower, can follow a flow."
-              : "Enter to ask, Shift + Enter for a new line"}
-          </span>
-        </div>
-      </form>
+        <div className="min-h-0 flex-1">{children}</div>
+      </div>
     </div>
   );
-}
-
-/* =========================================================
-   ANSWER QUALITY
-========================================================= */
-
-// Every metric comes from the LLM judge, so they are null (and hidden) when no LLM is configured
-// or the judge request failed.
-function QualityScorecard({ metrics }: { metrics: RetrievalMetrics }) {
-  const rows = [
-    { label: "Faithfulness", hint: "Claims backed by the code", value: metrics.faithfulness },
-    { label: "Groundedness", hint: "Answer stays inside the excerpts", value: metrics.groundedness },
-    { label: "Answer relevance", hint: "Addresses the question", value: metrics.answerRelevance },
-    { label: "Context precision", hint: "Excerpts that were useful", value: metrics.contextPrecision },
-    { label: "Context recall", hint: "Needed code that was found", value: metrics.contextRecall },
-    { label: "Retrieval precision", hint: "Share of results that matter", value: metrics.precision },
-    { label: "Retrieval recall", hint: "Share of relevant code found", value: metrics.recall },
-    { label: "F1", hint: "Precision and recall combined", value: metrics.f1 },
-    { label: "MRR", hint: "How high the first hit ranked", value: metrics.mrr },
-  ].filter((m): m is { label: string; hint: string; value: number } => typeof m.value === "number");
-  if (rows.length === 0) return null;
-
-  const fill = (v: number) => (v >= 0.7 ? "bg-ok" : v >= 0.4 ? "bg-warn" : "bg-err");
-  const ink = (v: number) => (v >= 0.7 ? "text-ok" : v >= 0.4 ? "text-warn" : "text-err");
-
-  return (
-    <motion.section
-      aria-label="Answer quality"
-      initial={{ opacity: 0, y: 10 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.34, ease: EASE, delay: 0.1 }}
-      className="mt-5 rounded-lg border border-line bg-surface p-5 sm:p-7"
-    >
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-        <h3 className="h-section min-w-[12rem] flex-1">Answer quality</h3>
-        <p className="text-[13px] text-faint">Scored by a second model</p>
-      </div>
-      <dl className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {rows.map((m, index) => (
-          <div key={m.label} className="rounded-md border border-line bg-bg px-4 py-4">
-            <div className="flex items-baseline justify-between gap-3">
-              <dt className="text-[14px] font-medium text-fg">{m.label}</dt>
-              <dd className={`tnum font-display text-[26px] font-semibold leading-none ${ink(m.value)}`}>{Math.round(m.value * 100)}%</dd>
-            </div>
-            <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-surface-2" aria-hidden>
-              <motion.div
-                className={`h-full rounded-full ${fill(m.value)}`}
-                initial={{ width: 0 }}
-                animate={{ width: `${Math.round(m.value * 100)}%` }}
-                transition={{ duration: 0.7, ease: EASE, delay: 0.2 + index * 0.05 }}
-              />
-            </div>
-            <p className="mt-2.5 text-[13px] leading-5 text-faint">{m.hint}</p>
-          </div>
-        ))}
-      </dl>
-    </motion.section>
-  );
-}
-
-/* =========================================================
-   HELPERS
-========================================================= */
-
-function stageStatus(key: Stage, stage: string, failed: boolean): StepStatus {
-  const currentIndex = STAGE_ORDER.indexOf(stage as Stage);
-  const index = STAGE_ORDER.indexOf(key);
-  if (failed && currentIndex === index) return "failed";
-  if (stage === "completed" || (currentIndex !== -1 && index < currentIndex)) return "complete";
-  if (!failed && currentIndex === index) return "running";
-  return "queued";
-}
-
-function groupTurns(messages: ChatMessage[]) {
-  const turns: { question: ChatMessage; answer?: ChatMessage }[] = [];
-  for (const message of messages) {
-    if (message.role === "user") turns.push({ question: message });
-    else if (turns.length > 0 && !turns[turns.length - 1]!.answer) turns[turns.length - 1]!.answer = message;
-  }
-  return turns;
 }
 
 function Notice({ children }: { children: ReactNode }) {
@@ -1245,106 +969,4 @@ function parseOwnerRepo(url: string): { owner: string; name: string } {
   } catch {
     return { owner: "", name: "" };
   }
-}
-
-/* =========================================================
-   FILE TREE
-========================================================= */
-
-interface TreeNode {
-  name: string;
-  path: string;
-  children: TreeNode[];
-}
-
-function buildTree(paths: string[]): TreeNode {
-  const root: TreeNode = { name: "", path: "", children: [] };
-  for (const p of paths) {
-    let current = root;
-    for (const part of p.split("/").filter(Boolean)) {
-      let child = current.children.find((c) => c.name === part);
-      if (!child) {
-        child = { name: part, path: current.path ? `${current.path}/${part}` : part, children: [] };
-        current.children.push(child);
-      }
-      current = child;
-    }
-  }
-  const sort = (node: TreeNode) => {
-    node.children.sort((a, b) => {
-      const folder = (n: TreeNode) => (n.children.length > 0 ? 0 : 1);
-      return folder(a) - folder(b) || a.name.localeCompare(b.name);
-    });
-    node.children.forEach(sort);
-  };
-  sort(root);
-  return root;
-}
-
-// File-type icons (VS Code Icons, MIT) in public/icons/files, by extension or exact name.
-const FILE_ICONS: Record<string, string> = {
-  ts: "typescript-official", mts: "typescript-official", cts: "typescript-official", tsx: "reactts",
-  js: "js-official", mjs: "js-official", cjs: "js-official", jsx: "reactjs",
-  py: "python", md: "markdown", mdx: "markdown", json: "json", css: "css", scss: "scss", sass: "scss",
-  html: "html", htm: "html", yml: "yaml", yaml: "yaml", go: "go", rs: "rust", java: "java", sql: "sql",
-  sh: "shell", bash: "shell", zsh: "shell", c: "c", h: "c", cpp: "cpp", cc: "cpp", hpp: "cpp",
-  php: "php", rb: "ruby", svg: "svg", txt: "text",
-  png: "image", jpg: "image", jpeg: "image", gif: "image", webp: "image", ico: "image",
-  toml: "config", ini: "config", env: "config", lock: "config", xml: "config", conf: "config",
-  dockerfile: "docker", ".gitignore": "git", ".gitattributes": "git",
-};
-
-function fileIcon(fileName: string) {
-  const lower = fileName.toLowerCase();
-  return FILE_ICONS[lower] ?? FILE_ICONS[lower.split(".").pop() ?? ""] ?? null;
-}
-
-function FileTreeNode({ node, depth, onSelect }: { node: TreeNode; depth: number; onSelect?: (path: string) => void }) {
-  const pad = { paddingLeft: depth * 12 };
-  if (node.children.length === 0) {
-    const icon = fileIcon(node.name);
-    return (
-      <button
-        type="button"
-        onClick={() => onSelect?.(node.path)}
-        className="flex w-full items-center gap-2 py-[3px] text-left text-[13px] text-dim hover:text-fg"
-        style={pad}
-        title={`${node.path} (show dependency graph)`}
-      >
-        {icon ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={`/icons/files/${icon}.svg`} alt="" width={14} height={14} loading="lazy" className="h-3.5 w-3.5 shrink-0 object-contain" />
-        ) : (
-          <FileCode2 size={14} className="shrink-0 text-faint" aria-hidden />
-        )}
-        <span className="truncate">{node.name}</span>
-      </button>
-    );
-  }
-  return (
-    <details open={depth === 0} className="group/dir">
-      <summary
-        className="flex cursor-pointer list-none items-center gap-1.5 py-[3px] text-[13px] text-dim hover:text-fg [&::-webkit-details-marker]:hidden"
-        style={pad}
-      >
-        <ChevronRight size={12} className="-ml-0.5 shrink-0 text-faint transition-transform group-open/dir:rotate-90" aria-hidden />
-        <Folder size={13} className="shrink-0 text-accent-text" aria-hidden />
-        <span className="truncate">{node.name}</span>
-      </summary>
-      {node.children.map((child) => (
-        <FileTreeNode key={child.path} node={child} depth={depth + 1} onSelect={onSelect} />
-      ))}
-    </details>
-  );
-}
-
-function FileTree({ paths, onSelect }: { paths: string[]; onSelect?: (path: string) => void }) {
-  const tree = buildTree(paths);
-  return (
-    <div className="-mx-1 px-1">
-      {tree.children.map((child) => (
-        <FileTreeNode key={child.path} node={child} depth={0} onSelect={onSelect} />
-      ))}
-    </div>
-  );
 }

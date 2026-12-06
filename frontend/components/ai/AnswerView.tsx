@@ -145,12 +145,12 @@ function CopyButton({ text, label = "Copy" }: { text: string; label?: string }) 
 
 function CodeBlock({ language, children }: { language: string; children: ReactNode }) {
   return (
-    <div className="answer-code my-3 overflow-hidden rounded-md border border-line bg-bg">
+    <div className="hl my-3 overflow-hidden rounded-md border border-line bg-bg">
       <div className="flex items-center justify-between border-b border-line px-3 py-1">
         <span className="font-mono text-[11px] text-faint">{language || "code"}</span>
         <CopyButton text={textOf(children)} />
       </div>
-      <pre className="overflow-x-auto p-3 font-mono text-[12.5px] leading-5">
+      <pre className="overflow-x-auto p-3 font-mono text-[13px] leading-5">
         <code>{children}</code>
       </pre>
     </div>
@@ -366,8 +366,10 @@ function MermaidDiagram({ source, caption }: { source: string; caption?: ReactNo
 export function AnswerView({
   content,
   citeLabel,
+  onCite,
 }: {
   content: string;
+  onCite?: (n: number) => void;
   // "path:start-end" of the excerpt behind citation n, shown when the chip is hovered or focused.
   citeLabel?: (n: number) => string | null;
 }) {
@@ -376,40 +378,43 @@ export function AnswerView({
     h2: ({ children }) => <h3 className="mb-2 mt-5 text-base font-semibold text-fg first:mt-0">{children}</h3>,
     h3: ({ children }) => <h4 className="mb-1.5 mt-4 text-sm font-semibold text-fg first:mt-0">{children}</h4>,
     h4: ({ children }) => <h5 className="mb-1 mt-3 text-sm font-medium text-dim">{children}</h5>,
-    p: ({ children }) => <p className="my-2.5 max-w-[78ch] text-[16px] leading-8 text-dim">{withEvidence(children)}</p>,
+    p: ({ children }) => <p className="my-2.5 max-w-[72ch] text-[15px] leading-7 text-dim">{withEvidence(children)}</p>,
     li: ({ children }) => <li>{withEvidence(children)}</li>,
-    ul: ({ children }) => <ul className="my-2.5 max-w-[78ch] list-disc space-y-2 pl-5 text-[16px] leading-8 text-dim marker:text-faint">{children}</ul>,
-    ol: ({ children }) => <ol className="my-2.5 max-w-[78ch] list-decimal space-y-2 pl-5 text-[16px] leading-8 text-dim marker:text-faint">{children}</ol>,
+    ul: ({ children }) => <ul className="my-2.5 max-w-[72ch] list-disc space-y-1.5 pl-5 text-[15px] leading-7 text-dim marker:text-faint">{children}</ul>,
+    ol: ({ children }) => <ol className="my-2.5 max-w-[72ch] list-decimal space-y-1.5 pl-5 text-[15px] leading-7 text-dim marker:text-faint">{children}</ol>,
     blockquote: ({ children }) => <blockquote className="my-3 border-l-2 border-line-strong pl-3 text-dim">{children}</blockquote>,
     strong: ({ children }) => <strong className="font-semibold text-fg">{children}</strong>,
     hr: () => <hr className="my-4 border-line" />,
     table: ({ children }) => (
-      <div className="my-5 overflow-x-auto rounded-md border border-line bg-bg">
-        <table className="w-full min-w-[560px] border-collapse text-left text-[15px]">{children}</table>
+      <div tabIndex={0} role="region" aria-label="Table, scrolls sideways" className="my-4 overflow-x-auto rounded-md border border-line focus-visible:outline-2 focus-visible:outline-accent">
+        <table className="w-full min-w-[520px] border-collapse text-left text-[13.5px]">{children}</table>
       </div>
     ),
-    tr: ({ children }) => <tr className="group/row transition-colors hover:bg-surface-2/60 [&:last-child>td]:border-b-0">{children}</tr>,
-    thead: ({ children }) => <thead className="bg-surface-2 text-[13px] uppercase tracking-wide text-fg">{children}</thead>,
-    th: ({ children }) => <th className="border-b border-line px-5 py-3.5 font-semibold">{children}</th>,
-    td: ({ children }) => <td className="border-b border-line px-5 py-4 align-top leading-7 text-dim transition-colors group-hover/row:text-fg">{children}</td>,
+    tr: ({ children }) => <tr className="[&:last-child>td]:border-b-0">{children}</tr>,
+    thead: ({ children }) => <thead className="bg-surface text-[12px] text-faint">{children}</thead>,
+    th: ({ children }) => <th className="border-b border-line px-4 py-2.5 font-medium">{children}</th>,
+    td: ({ children }) => <td className="border-b border-line px-4 py-2.5 align-top leading-6 text-dim">{children}</td>,
     a: ({ href, children }) => {
       if (href?.startsWith(CITE_SCHEME)) {
         const n = Number(href.slice(CITE_SCHEME.length));
         const label = citeLabel?.(n) ?? null;
+        const missing = Boolean(citeLabel) && !label;
         return (
-          <span
-            tabIndex={0}
-            role="note"
-            aria-label={label ? `Source ${n}: ${label}` : `Source ${n}`}
-            className="group/cite relative mx-0.5 inline-flex h-[20px] min-w-[20px] -translate-y-px cursor-default items-center justify-center rounded-sm bg-accent-soft px-1.5 align-middle font-mono text-[11px] font-medium text-accent-text outline-none transition-colors hover:bg-accent hover:text-accent-fg focus-visible:bg-accent focus-visible:text-accent-fg"
+          <button
+            type="button"
+            onClick={() => !missing && onCite?.(n)}
+            disabled={missing || !onCite}
+            aria-label={label ? `Open source ${n}: ${label}` : `Source ${n}${missing ? " (not in the retrieved excerpts)" : ""}`}
+            className="cite group/cite relative mx-[1px] inline-flex h-[18px] min-w-[18px] -translate-y-[1px] items-center justify-center rounded-[4px] border border-accent-line bg-accent-soft px-1 align-middle font-mono text-[10.5px] font-medium leading-none text-accent-text transition-colors duration-100 hover:border-accent hover:bg-accent hover:text-accent-fg focus-visible:bg-accent focus-visible:text-accent-fg disabled:cursor-default disabled:border-line disabled:bg-transparent disabled:text-faint"
           >
             {n}
             {label && (
-              <span className="pointer-events-none absolute bottom-full left-1/2 z-20 mb-1.5 w-max max-w-[min(420px,80vw)] -translate-x-1/2 translate-y-1 break-all rounded-sm border border-line-strong bg-surface px-2.5 py-1.5 text-left font-mono text-[12px] font-normal leading-5 text-fg opacity-0 shadow-lg transition-[opacity,transform] duration-150 group-hover/cite:translate-y-0 group-hover/cite:opacity-100 group-focus-visible/cite:translate-y-0 group-focus-visible/cite:opacity-100">
+              <span role="tooltip" className="float pointer-events-none absolute bottom-full left-1/2 z-20 mb-1.5 w-max max-w-[min(420px,80vw)] -translate-x-1/2 translate-y-1 break-all px-2.5 py-1.5 text-left font-mono text-[11.5px] font-normal leading-5 text-fg opacity-0 transition-[opacity,transform] duration-150 group-hover/cite:translate-y-0 group-hover/cite:opacity-100 group-focus-visible/cite:translate-y-0 group-focus-visible/cite:opacity-100">
                 {label}
+                <span className="block text-faint">Click to open</span>
               </span>
             )}
-          </span>
+          </button>
         );
       }
       return (

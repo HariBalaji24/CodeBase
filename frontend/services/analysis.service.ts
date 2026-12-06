@@ -51,6 +51,7 @@ const backendUrl = () => {
 };
 
 const toError = (error: unknown) => {
+  if (axios.isCancel(error)) return new ApiError("Stopped.", undefined, "ABORTED");
   if (axios.isAxiosError(error)) {
     if (!error.response) {
       const reason = error.code === "ECONNABORTED" ? "did not respond in time" : "could not be reached";
@@ -149,12 +150,13 @@ export async function searchRepository(
   // Omitted by default so the backend's adaptive topK (bigger for multi-step / cross-file
   // questions) decides — a fixed client-side default silently overrode that on every search.
   topK?: number,
+  signal?: AbortSignal,
 ): Promise<SearchResponse> {
   try {
     const response = await axios.post(
       `${backendUrl()}/analyze/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/search`,
       { query, ...(topK ? { topK } : {}) },
-      { timeout: 60_000, headers: await authHeaders() }, // the first search may load the embedding model
+      { timeout: 60_000, headers: await authHeaders(), signal }, // the first search may load the embedding model
     );
     return response.data.data;
   } catch (error) {
@@ -252,12 +254,12 @@ export type AgentResponse = {
 
 // The tool-calling agent: investigates with searchCode / readFile / findSymbol / findReferences /
 // getDependencies / getFileTree, then answers from what it found. Slower than a plain search.
-export async function askAgent(owner: string, repo: string, query: string): Promise<AgentResponse> {
+export async function askAgent(owner: string, repo: string, query: string, signal?: AbortSignal): Promise<AgentResponse> {
   try {
     const response = await axios.post(
       `${backendUrl()}/analyze/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/agent`,
       { query },
-      { timeout: 180_000, headers: await authHeaders() },
+      { timeout: 180_000, headers: await authHeaders(), signal },
     );
     return response.data.data;
   } catch (error) {
@@ -336,4 +338,47 @@ export async function clearChatHistory(owner: string, repo: string): Promise<voi
   } catch (error) {
     throw toError(error);
   }
+}
+
+export type FileContent = {
+  path: string;
+  content: string;
+  totalLines: number;
+  startLine: number;
+  endLine: number;
+  source: "github" | "index";
+  complete: boolean;
+  truncated: boolean;
+};
+
+// A file (or a line range of it) at the indexed commit; rebuilt from chunks when GitHub is unreachable.
+export async function readRepositoryFile(owner: string, repo: string, path: string, startLine?: number, endLine?: number): Promise<FileContent> {
+  try {
+    const response = await axios.post(
+      `${backendUrl()}/repositories/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/tools/readFile`,
+      { path, startLine, endLine },
+      { timeout: 30_000, headers: await authHeaders() },
+    );
+    return response.data.data;
+  } catch (error) {
+    throw toError(error);
+  }
+}
+
+// Every indexed file path, read from the chunk list in pages (metadata only, no code).
+// Stops at maxChunks so a huge repository cannot stall the sidebar.
+export async function listRepositoryFiles(owner: string, repo: string, maxChunks = 6000): Promise<{ paths: string[]; partial: boolean }> {
+  const seen = new Set<string>();
+  const PAGE = 500;
+  let total = Infinity;
+  let offset = 0;
+  while (offset < total && offset < maxChunks) {
+    const page = await listRepositoryChunks(owner, repo, PAGE, offset);
+    if (!page) break;
+    total = page.total;
+    page.chunks.forEach((chunk) => chunk.path && seen.add(chunk.path));
+    if (page.chunks.length === 0) break;
+    offset += page.chunks.length;
+  }
+  return { paths: [...seen].sort(), partial: offset < total };
 }

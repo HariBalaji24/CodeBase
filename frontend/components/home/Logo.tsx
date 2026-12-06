@@ -1,32 +1,30 @@
 import Link from "next/link"
 
-// The CodeBase mark: lines of code with one line highlighted, the way a cited line is
-// highlighted in an answer. It reads as "the line you were pointed to".
-export function Mark({ size = 28 }: { size?: number }) {
+// The CodeBase mark: a bracket that closes into a "C", holding a cursor block, the exact
+// point in the code an answer leads you to. Built on a 24px grid so it holds at 16px.
+export function Mark({ size = 22, tile = false }: { size?: number; tile?: boolean }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 30 30" aria-hidden className="shrink-0">
-      <rect width="30" height="30" rx="5" fill="var(--surface-2)" />
-      <rect x="6" y="6.6" width="18" height="2.6" rx="1" fill="var(--faint)" />
-      <rect x="6" y="10.2" width="12" height="2.6" rx="1" fill="var(--faint)" />
-      <rect x="3" y="13.6" width="24" height="4.8" fill="var(--accent)" />
-      <rect x="9.5" y="14.7" width="13" height="2.6" rx="1" fill="var(--accent-fg)" />
-      <rect x="9.5" y="19.6" width="8" height="2.6" rx="1" fill="var(--faint)" />
-      <rect x="6" y="23.2" width="15" height="2.6" rx="1" fill="var(--faint)" />
+    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden className="shrink-0">
+      {tile && <rect width="24" height="24" rx="5" fill="var(--surface-2)" />}
+      <path
+        d="M16.5 5.5H10A3.5 3.5 0 0 0 6.5 9v6a3.5 3.5 0 0 0 3.5 3.5h6.5"
+        fill="none"
+        stroke="var(--fg)"
+        strokeWidth="2.3"
+        strokeLinecap="round"
+      />
+      <rect x="11.6" y="9.4" width="5.2" height="5.2" rx="1.3" fill="var(--accent)" />
     </svg>
   )
 }
 
 export function Wordmark({ className = "" }: { className?: string }) {
-  return (
-    <span className={`font-display text-[17px] font-semibold tracking-[-0.02em] text-fg ${className}`}>
-      Code<span className="text-dim">Base</span>
-    </span>
-  )
+  return <span className={`font-brand text-[15px] font-semibold tracking-[-0.015em] text-fg ${className}`}>CodeBase</span>
 }
 
-export function Logo({ href = "/", className = "", size = 28 }: { href?: string; className?: string; size?: number }) {
+export function Logo({ href = "/", className = "", size = 22 }: { href?: string; className?: string; size?: number }) {
   return (
-    <Link href={href} aria-label="CodeBase home" className={`press inline-flex min-h-11 items-center gap-2.5 rounded-sm ${className}`}>
+    <Link href={href} aria-label="CodeBase home" className={`press inline-flex min-h-10 items-center gap-2 rounded-sm ${className}`}>
       <Mark size={size} />
       <Wordmark />
     </Link>

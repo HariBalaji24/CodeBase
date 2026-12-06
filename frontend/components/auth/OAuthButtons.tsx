@@ -42,19 +42,19 @@ export function OAuthButtons({ callbackUrl }: { callbackUrl: string }) {
 
   return (
     <div>
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-2 gap-2">
         {PROVIDERS.map(({ id, label, icon }) => (
           <a
             key={id}
             href={`${base}/auth/oauth/${id}?callbackUrl=${encodeURIComponent(callbackUrl)}`}
-            className="flex items-center justify-center gap-2 rounded-md border border-line-strong bg-surface py-2.5 text-sm font-medium text-fg transition-colors duration-200 hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2"
+            className="press flex h-10 items-center justify-center gap-2 rounded-sm border border-line-strong bg-surface text-[13.5px] font-medium text-fg transition-colors duration-150 hover:bg-surface-2"
           >
             {icon}
             {label}
           </a>
         ))}
       </div>
-      <div className="my-5 flex items-center gap-3 text-xs text-faint" aria-hidden>
+      <div className="my-5 flex items-center gap-3 text-[12px] text-faint" aria-hidden>
         <span className="h-px flex-1 bg-line" />
         or use email
         <span className="h-px flex-1 bg-line" />

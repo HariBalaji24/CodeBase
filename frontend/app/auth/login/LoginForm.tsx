@@ -43,14 +43,14 @@ export function LoginForm({
 
   return (
     <AuthCard
-      title="Welcome back"
-      subtitle="Sign in to your account to continue"
+      title="Sign in"
+      subtitle="Pick up where you left off in your repositories."
       footer={
         <>
           Don&apos;t have an account?{" "}
           <Link
             href={`${AUTH_ROUTES.signup}?callbackUrl=${encodeURIComponent(callbackUrl)}`}
-            className="font-medium text-accent-text underline underline-offset-4 decoration-line-strong transition-colors hover:decoration-accent-text"
+            className="font-medium text-accent-text hover:underline underline-offset-4"
           >
             Sign up
           </Link>

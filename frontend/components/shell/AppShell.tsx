@@ -18,7 +18,7 @@ const RAIL_KEY = "codebase.railWidth"
 const clampRail = (width: number) => Math.round(Math.min(RAIL.max, Math.max(RAIL.min, width)))
 
 // The signed-in frame shared by /dashboard, /details and /analysis:
-// a 56px top bar (logo, breadcrumb, theme, account) and an optional left rail.
+// a 48px top bar (logo, breadcrumb, theme, account) and an optional left rail.
 // The rail collapses on desktop and becomes a sheet on smaller screens.
 export function AppShell({
   repo,
@@ -76,8 +76,8 @@ export function AppShell({
         Skip to content
       </a>
 
-      <header className="sticky top-0 z-40 h-14 shrink-0 border-b border-line bg-bg">
-        <div className="flex h-14 items-center gap-1 px-2 sm:gap-2 sm:px-4">
+      <header className="sticky top-0 z-40 h-12 shrink-0 border-b border-line bg-sidebar">
+        <div className="flex h-12 items-center gap-1 px-2 sm:gap-2 sm:px-3">
           {rail && (
             <button
               type="button"
@@ -85,13 +85,13 @@ export function AppShell({
               aria-label={`Show or hide the ${railTitle.toLowerCase()} panel`}
               aria-controls={railId}
               aria-expanded={railOpen}
-              className={iconButton()}
+              className={iconButton("", "sm")}
             >
-              <PanelLeft className="h-[18px] w-[18px]" aria-hidden />
+              <PanelLeft className="h-4 w-4" aria-hidden />
             </button>
           )}
 
-          <Logo href="/" className="pl-1 pr-2" />
+          <Logo href="/dashboard" className="pl-1 pr-1" size={20} />
 
           {repo && (
             <nav aria-label="Breadcrumb" className="hidden min-w-0 items-center sm:flex">
@@ -107,7 +107,7 @@ export function AppShell({
                 <li className="hidden text-faint md:block" aria-hidden>
                   /
                 </li>
-                <li className="code min-w-0 truncate text-fg" aria-current="page">
+                <li className="min-w-0 truncate font-mono text-[13px] text-fg" aria-current="page">
                   {repo.label}
                 </li>
               </ol>
@@ -117,7 +117,7 @@ export function AppShell({
 
           <div className="ml-auto flex items-center gap-1">
             {actions}
-            <ThemeToggle />
+            <ThemeToggle className="!h-8 !w-8" />
             <UserMenu />
           </div>
         </div>
@@ -126,10 +126,10 @@ export function AppShell({
       <div className={fill ? "flex min-h-0 flex-1" : "flex"}>
         {rail && railOpen && (
           <div
-            className={`relative hidden shrink-0 lg:block ${fill ? "" : "sticky top-14 h-[calc(100dvh-56px)]"}`}
+            className={`relative hidden shrink-0 lg:block ${fill ? "" : "sticky top-12 h-[calc(100dvh-48px)]"}`}
             style={{ width: railWidth }}
           >
-            <aside id={railId} aria-label={railTitle} className="h-full overflow-y-auto overflow-x-hidden border-r border-line bg-bg">
+            <aside id={railId} aria-label={railTitle} className="h-full overflow-y-auto overflow-x-hidden border-r border-line bg-sidebar">
               {rail}
             </aside>
             <RailResizer
@@ -173,9 +173,9 @@ export function AppShell({
               animate={{ x: 0 }}
               exit={{ x: "-100%", transition: { duration: 0.18, ease: EASE } }}
               transition={{ duration: 0.26, ease: [0.32, 0.72, 0, 1] }}
-              className="absolute inset-y-0 left-0 flex w-[min(320px,88vw)] flex-col border-r border-line bg-bg"
+              className="absolute inset-y-0 left-0 flex w-[min(320px,88vw)] flex-col border-r border-line bg-sidebar"
             >
-              <div className="flex h-14 shrink-0 items-center justify-between border-b border-line px-3">
+              <div className="flex h-12 shrink-0 items-center justify-between border-b border-line px-3">
                 <span className="text-sm font-medium text-fg">{railTitle}</span>
                 <button type="button" onClick={() => setSheetOpen(false)} aria-label="Close panel" className={iconButton()}>
                   <X className="h-[18px] w-[18px]" aria-hidden />

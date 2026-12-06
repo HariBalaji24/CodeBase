@@ -44,9 +44,9 @@ export function UserMenu() {
         aria-expanded={open}
         aria-haspopup="menu"
         aria-label="Account menu"
-        className="press flex h-10 items-center gap-1.5 rounded-sm px-1.5 hover:bg-surface-2"
+        className="press flex h-8 items-center gap-1 rounded-sm px-1 hover:bg-surface-2"
       >
-        <span className="grid h-7 w-7 place-items-center overflow-hidden rounded-full bg-surface-2 text-[13px] font-medium text-fg ring-1 ring-line">
+        <span className="grid h-6 w-6 place-items-center overflow-hidden rounded-full bg-surface-2 text-[13px] font-medium text-fg ring-1 ring-line">
           {user.image ? (
             // Provider avatars (GitHub/Google) are already resized; skip the image proxy.
             // eslint-disable-next-line @next/next/no-img-element
@@ -56,7 +56,7 @@ export function UserMenu() {
               width={32}
               height={32}
               referrerPolicy="no-referrer"
-              className="h-7 w-7 object-cover"
+              className="h-6 w-6 object-cover"
             />
           ) : (
             initial || <User className="h-4 w-4" aria-hidden />
@@ -77,7 +77,7 @@ export function UserMenu() {
             exit={{ opacity: 0, y: -4, scale: 0.97, transition: { duration: 0.1 } }}
             transition={{ duration: 0.15, ease: [0.23, 1, 0.32, 1] }}
             style={{ transformOrigin: "top right" }}
-            className="absolute right-0 z-50 mt-2 w-60 overflow-hidden rounded-md border border-line bg-surface py-1.5 shadow-[0_12px_32px_-8px_rgb(0_0_0/0.45)]"
+            className="float absolute right-0 z-50 mt-2 w-60 overflow-hidden py-1.5"
           >
             <div className="border-b border-line px-3 pb-3 pt-1">
               <p className="truncate text-sm font-medium text-fg">{user.name ?? "Signed in"}</p>
@@ -86,11 +86,11 @@ export function UserMenu() {
 
             <Link href="/dashboard" role="menuitem" onClick={() => setOpen(false)} className={itemClass}>
               <LayoutDashboard className="h-4 w-4" aria-hidden />
-              Dashboard
+              Repositories
             </Link>
-            <Link href="/" role="menuitem" onClick={() => setOpen(false)} className={itemClass}>
+            <Link href="/dashboard#import" role="menuitem" onClick={() => setOpen(false)} className={itemClass}>
               <Plus className="h-4 w-4" aria-hidden />
-              Analyze repository
+              Import repository
             </Link>
 
             <div className="my-2 border-t border-line" />

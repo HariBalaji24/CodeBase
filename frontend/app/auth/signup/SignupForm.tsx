@@ -57,13 +57,13 @@ export function SignupForm({
   return (
     <AuthCard
       title="Create your account"
-      subtitle="Start analyzing your codebase today"
+      subtitle="Then import a GitHub repository and ask about its code."
       footer={
         <>
           Already have an account?{" "}
           <Link
             href={`${AUTH_ROUTES.login}?callbackUrl=${encodeURIComponent(callbackUrl)}`}
-            className="font-medium text-accent-text underline underline-offset-4 decoration-line-strong transition-colors hover:decoration-accent-text"
+            className="font-medium text-accent-text hover:underline underline-offset-4"
           >
             Sign in
           </Link>

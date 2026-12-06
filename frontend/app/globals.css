@@ -2,21 +2,19 @@
 
 /* =========================================================
    CODEBASE DESIGN TOKENS
-   One place for colour, type, radius, motion. Dark is the primary theme.
-   One accent (highlighter amber) marks the thing to look at, like a cited line.
-   Every component reads these through the Tailwind utilities below
-   (bg-bg, bg-surface, text-fg, text-dim, border-line, bg-accent ...).
-   Spacing uses Tailwind's 4px scale: 4 8 12 16 24 32 48 64 96 128.
+   Graphite surfaces, one muted blue accent. The accent marks what is selected,
+   focused or primary, and the line a citation points at. Everything else is neutral.
+   Spacing: Tailwind's 4px scale (4 8 12 16 20 24 32 48 64).
+   Radius: controls 6, panels 8, frames 10. Shadows only on floating layers.
 ========================================================= */
 
 @theme inline {
-  --font-sans: var(--font-reddit), ui-sans-serif, system-ui, sans-serif;
-  --font-mono: var(--font-jetbrains), ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
-  --font-display: var(--font-bricolage), var(--font-reddit), ui-sans-serif, system-ui, sans-serif;
-  --font-brand: var(--font-bricolage), var(--font-reddit), ui-sans-serif, sans-serif;
+  --font-sans: var(--font-geist), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --font-display: var(--font-instrument), var(--font-geist), ui-sans-serif, system-ui, sans-serif;
+  --font-brand: var(--font-geist), ui-sans-serif, sans-serif;
 
-  /* Stage colours: one per indexing stage (download, parse, chunk, embed, save).
-     Fills use the bright value; text uses the *-ink value, which darkens on the light theme. */
+  /* Coordinated syntax / data colours. Fills use the base value, text the *-ink value. */
   --color-sky: var(--sky);
   --color-mint: var(--mint);
   --color-amber: var(--amber);
@@ -29,6 +27,7 @@
   --color-rose-ink: var(--rose-ink);
 
   --color-bg: var(--bg);
+  --color-sidebar: var(--sidebar);
   --color-surface: var(--surface);
   --color-surface-2: var(--surface-2);
   --color-line: var(--line);
@@ -41,16 +40,16 @@
   --color-accent-fg: var(--accent-fg);
   --color-accent-text: var(--accent-text);
   --color-accent-soft: var(--accent-soft);
+  --color-accent-line: var(--accent-line);
   --color-ok: var(--ok);
   --color-warn: var(--warn);
   --color-err: var(--err);
 
-  /* sharp corners for a developer tool: controls 4, panels 6, frames 8 */
-  --radius-xs: 2px;
-  --radius-sm: 4px;
-  --radius: 4px;
-  --radius-md: 6px;
-  --radius-lg: 8px;
+  --radius-xs: 3px;
+  --radius-sm: 6px;
+  --radius: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
 
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
@@ -60,88 +59,97 @@
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
   --dur-press: 120ms;
-  --dur-ui: 160ms;
-  --dur-panel: 200ms;
-  --dur-enter: 260ms;
-  --shell-h: 56px;
+  --dur-ui: 150ms;
+  --dur-panel: 240ms;
+  --dur-enter: 280ms;
+  --shell-h: 48px;
 }
 
 /* ---------- DARK (primary) ---------- */
 :root,
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #0a0d14;
-  --surface: #131824;
-  --surface-2: #1a2030;
-  --line: rgb(233 237 243 / 0.12);
-  --line-strong: rgb(233 237 243 / 0.22);
-  --fg: #e9edf3;
-  --dim: #b7bfcc;
-  --faint: #8891a1;
-  --accent: #e8b04a;
-  --accent-hover: #f2c46a;
-  --accent-fg: #0a0d14;
-  --accent-text: #e8b04a;
-  --accent-soft: rgb(232 176 74 / 0.14);
-  --ok: #5fcf9a;
-  --warn: #ff9a5c;
-  --err: #ff7a72;
-  --ink-invert: 1; /* black brand marks (GitHub, Express) turn light on dark */
-  /* Code-graph colours: node kinds and impact severity. Used only inside the graph previews. */
-  --k-file: #9a9ff5;
-  --k-function: #4fc3d9;
-  --k-class: #b894f2;
-  --k-external: #8891a1;
-  --sev-high: #ff7a72;
-  --sev-medium: #e8b04a;
-  --sky: #4cc9f0;
-  --mint: #2ee6a6;
-  --amber: #ffd166;
-  --coral: #ff8a5b;
-  --rose: #ff6fa8;
-  --sky-ink: #7fd8f4;
-  --mint-ink: #6eeec0;
-  --amber-ink: #ffdc8a;
-  --coral-ink: #ffab89;
-  --rose-ink: #ff9fc4;
+  --bg: #0d0f12;
+  --sidebar: #101216;
+  --surface: #15181d;
+  --surface-2: #1b1f25;
+  --line: #24282f;
+  --line-strong: #323843;
+  --fg: #f2f4f7;
+  --dim: #a2a9b3;
+  --faint: #858e9b;
+  --accent: #75a7ff;
+  --accent-hover: #93baff;
+  --accent-fg: #0b1220;
+  --accent-text: #8fb6ff;
+  --accent-soft: rgb(117 167 255 / 0.13);
+  --accent-line: rgb(117 167 255 / 0.18);
+  --ok: #57c58a;
+  --warn: #e4b363;
+  --err: #f07178;
+  --ink-invert: 1;
+  --shadow-float: 0 12px 32px -12px rgb(0 0 0 / 0.6), 0 0 0 1px var(--line-strong);
+  /* graph previews */
+  --k-file: #8fb6ff;
+  --k-function: #7fcfd3;
+  --k-class: #c4a5f5;
+  --k-external: #858e9b;
+  --sev-high: #f07178;
+  --sev-medium: #e4b363;
+  /* syntax + data */
+  --sky: #75a7ff;
+  --mint: #57c58a;
+  --amber: #e4b363;
+  --coral: #e8956b;
+  --rose: #d98bb5;
+  --sky-ink: #8fb6ff;
+  --mint-ink: #9fd39a;
+  --amber-ink: #e9c27e;
+  --coral-ink: #f0a985;
+  --rose-ink: #e0a3c8;
+  --syn-type: #7fcfd3;
 }
 
 /* ---------- LIGHT (secondary) ---------- */
 :root[data-theme="light"] {
   color-scheme: light;
-  --bg: #e9edf3;
-  --surface: #f6f8fb;
-  --surface-2: #dde2ea;
-  --line: rgb(10 13 20 / 0.12);
-  --line-strong: rgb(10 13 20 / 0.24);
-  --fg: #0a0d14;
-  --dim: #343944;
-  --faint: #54575f;
-  --accent: #8f5c00;
-  --accent-hover: #744a00;
+  --bg: #f7f8fa;
+  --sidebar: #f0f2f5;
+  --surface: #ffffff;
+  --surface-2: #eceff3;
+  --line: #e1e4e9;
+  --line-strong: #cdd2da;
+  --fg: #11151b;
+  --dim: #48505c;
+  --faint: #5f6875;
+  --accent: #2f6fdb;
+  --accent-hover: #255cc0;
   --accent-fg: #ffffff;
-  --accent-text: #8f5c00;
-  --accent-soft: rgb(143 92 0 / 0.12);
-  --ok: #1a7f4f;
-  --warn: #b2441a;
-  --err: #c0362c;
+  --accent-text: #2160c9;
+  --accent-soft: rgb(47 111 219 / 0.1);
+  --accent-line: rgb(47 111 219 / 0.14);
+  --ok: #1b7f4c;
+  --warn: #9a6300;
+  --err: #c2353f;
   --ink-invert: 0;
-  --k-file: #4a4fc4;
-  --k-function: #0e7c91;
-  --k-class: #7a45c9;
-  --k-external: #54575f;
-  --sev-high: #c0362c;
-  --sev-medium: #8f5c00;
-  --sky: #2bb3dc;
-  --mint: #19c98c;
-  --amber: #f2b632;
-  --coral: #f2703d;
-  --rose: #e8558f;
-  --sky-ink: #0a6f92;
-  --mint-ink: #0b7a52;
-  --amber-ink: #8a5d00;
-  --coral-ink: #b2441a;
-  --rose-ink: #b02a63;
+  --shadow-float: 0 12px 32px -14px rgb(17 21 27 / 0.22), 0 0 0 1px var(--line-strong);
+  --k-file: #2f6fdb;
+  --k-function: #0f7c83;
+  --k-class: #7a4fc4;
+  --k-external: #5f6875;
+  --sev-high: #c2353f;
+  --sev-medium: #9a6300;
+  --sky: #2f6fdb;
+  --mint: #1b9a5c;
+  --amber: #c78b17;
+  --coral: #c8602f;
+  --rose: #b4467e;
+  --sky-ink: #2160c9;
+  --mint-ink: #237a3e;
+  --amber-ink: #8a5a00;
+  --coral-ink: #a84d22;
+  --rose-ink: #a33b72;
+  --syn-type: #0f7c83;
 }
 
 /* =========================================================
@@ -157,8 +165,9 @@ body {
   background: var(--bg);
   color: var(--fg);
   font-family: var(--font-sans);
-  font-size: 16px;
-  line-height: 1.6;
+  font-size: 15px;
+  line-height: 1.55;
+  font-feature-settings: "ss01", "cv11";
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }
@@ -282,91 +291,7 @@ textarea {
 
 /* Indexing progress fill only: the five stage colours in order (analysis page) */
 .spectrum {
-  background-image: linear-gradient(90deg, var(--sky), var(--mint), var(--amber), var(--coral), var(--rose));
-}
-
-/* =========================================================
-   PIPELINE SCENE (components/analysis/PipelineScene.tsx)
-   Rest state is drawn without animation; a step animates only while it runs,
-   or every step loops once the index is complete (data-ambient).
-========================================================= */
-.scene * {
-  transform-box: fill-box;
-}
-.scene g[data-state] {
-  transition: opacity 300ms ease;
-}
-.scene g[data-state="queued"] {
-  opacity: 0.25;
-}
-.scene g[data-state="failed"] {
-  opacity: 0.45;
-  filter: grayscale(1);
-}
-
-/* Rest positions */
-.scene-line { transform-origin: left center; }
-.scene-scan { opacity: 0; }
-.scene-chunk { transform: translateX(var(--rest)); }
-.scene-dot { opacity: 0.85; }
-.scene g[data-state="queued"] .scene-dot { opacity: 0.35; }
-.scene-save { stroke-dashoffset: 0; }
-.scene g[data-state="queued"] .scene-save { stroke-dashoffset: 100; }
-
-/* Motion: the running step, or everything once complete */
-.scene g[data-state="running"] .scene-line,
-.scene[data-ambient="true"] .scene-line {
-  animation: scene-type 2.8s var(--ease-out) infinite;
-}
-.scene g[data-state="running"] .scene-scan,
-.scene[data-ambient="true"] .scene-scan {
-  animation: scene-scan 2.8s var(--ease-in-out) infinite;
-}
-.scene g[data-state="running"] .scene-chunk,
-.scene[data-ambient="true"] .scene-chunk {
-  animation: scene-flow 2.4s var(--ease-in-out) infinite;
-}
-.scene g[data-state="running"] .scene-dot,
-.scene[data-ambient="true"] .scene-dot {
-  animation: scene-dot 2.6s ease infinite;
-}
-.scene g[data-state="running"] .scene-save,
-.scene[data-ambient="true"] .scene-save {
-  animation: scene-draw 2.8s var(--ease-out) infinite;
-}
-.scene[data-paused="true"] * {
-  animation-play-state: paused !important;
-}
-
-@keyframes scene-type {
-  0% { transform: scaleX(0); }
-  35%, 80% { transform: scaleX(1); }
-  100% { transform: scaleX(0); }
-}
-@keyframes scene-scan {
-  0% { transform: translateY(0); opacity: 0; }
-  12%, 85% { opacity: 1; }
-  100% { transform: translateY(66px); opacity: 0; }
-}
-@keyframes scene-flow {
-  0% { transform: translateX(0) scale(0.9); opacity: 0; }
-  15% { opacity: 1; transform: translateX(8px) scale(1); }
-  80% { opacity: 1; transform: translateX(58px) scale(1); }
-  100% { opacity: 0; transform: translateX(70px) scale(0.6); }
-}
-@keyframes scene-dot {
-  0%, 100% { opacity: 0.25; }
-  40% { opacity: 1; }
-}
-@keyframes scene-draw {
-  0% { stroke-dashoffset: 100; }
-  70%, 100% { stroke-dashoffset: 0; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .scene * {
-    animation: none !important;
-  }
+  background: var(--accent);
 }
 
 /* Live status dot: a ring grows and fades around a still dot */
@@ -395,7 +320,7 @@ textarea {
 
 /* Blocks of an answer fade in one after another. */
 .answer-view > * {
-  animation: answer-in 360ms var(--ease-out) both;
+  animation: answer-in 280ms var(--ease-out) both;
 }
 .answer-view > *:nth-child(2) { animation-delay: 40ms; }
 .answer-view > *:nth-child(3) { animation-delay: 80ms; }
@@ -415,7 +340,7 @@ textarea {
 
 /* The lead: the direct answer, one step larger and in full ink. */
 .answer-lead p {
-  font-size: 17px;
+  font-size: 16px;
   line-height: 1.7;
   color: var(--fg);
 }
@@ -430,7 +355,7 @@ textarea {
 .answer-steps ol > li {
   counter-increment: step;
   position: relative;
-  padding-left: 40px;
+  padding-left: 36px;
   padding-bottom: 6px;
 }
 .answer-steps ol > li::before {
@@ -440,22 +365,23 @@ textarea {
   top: 2px;
   display: grid;
   place-items: center;
-  width: 24px;
-  height: 24px;
-  border-radius: 999px;
-  border: 1px solid var(--accent);
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  border: 1px solid var(--line-strong);
   background: var(--bg);
-  color: var(--accent-text);
+  color: var(--dim);
   font-family: var(--font-mono);
   font-size: 11px;
+  line-height: 1;
   font-variant-numeric: tabular-nums;
   z-index: 1;
 }
 .answer-steps ol > li:not(:last-child)::after {
   content: "";
   position: absolute;
-  left: 11.5px;
-  top: 28px;
+  left: 10.5px;
+  top: 26px;
   bottom: -4px;
   width: 1px;
   background: var(--line-strong);
@@ -471,25 +397,25 @@ textarea {
 }
 
 /* Syntax highlighting (highlight.js classes), from the theme tokens. */
-.answer-code .hljs-keyword,
-.answer-code .hljs-selector-tag,
-.answer-code .hljs-built_in { color: var(--rose-ink); }
-.answer-code .hljs-string,
-.answer-code .hljs-regexp,
-.answer-code .hljs-attr { color: var(--mint-ink); }
-.answer-code .hljs-number,
-.answer-code .hljs-literal { color: var(--amber-ink); }
-.answer-code .hljs-title,
-.answer-code .hljs-title.function_,
-.answer-code .hljs-section { color: var(--sky-ink); }
-.answer-code .hljs-title.class_,
-.answer-code .hljs-type { color: var(--coral-ink); }
-.answer-code .hljs-comment,
-.answer-code .hljs-quote { color: var(--faint); font-style: italic; }
-.answer-code .hljs-meta,
-.answer-code .hljs-variable,
-.answer-code .hljs-params { color: var(--dim); }
-.answer-code pre { color: var(--fg); }
+.hl .hljs-keyword,
+.hl .hljs-selector-tag,
+.hl .hljs-built_in { color: var(--rose-ink); }
+.hl .hljs-string,
+.hl .hljs-regexp,
+.hl .hljs-attr { color: var(--mint-ink); }
+.hl .hljs-number,
+.hl .hljs-literal { color: var(--amber-ink); }
+.hl .hljs-title,
+.hl .hljs-title.function_,
+.hl .hljs-section { color: var(--sky-ink); }
+.hl .hljs-title.class_,
+.hl .hljs-type { color: var(--syn-type); }
+.hl .hljs-comment,
+.hl .hljs-quote { color: var(--faint); font-style: italic; }
+.hl .hljs-meta,
+.hl .hljs-variable,
+.hl .hljs-params { color: var(--dim); }
+.hl pre { color: var(--fg); }
 
 @media (prefers-reduced-motion: reduce) {
   .answer-view > * { animation: none; }
@@ -594,28 +520,27 @@ textarea {
   .eyebrow {
     display: inline-flex;
     align-items: center;
-    gap: 0.6rem;
+    gap: 0.5rem;
     font-family: var(--font-mono);
     font-size: 12px;
     font-weight: 500;
-    letter-spacing: 0.09em;
-    text-transform: uppercase;
-    color: var(--accent-text);
+    letter-spacing: 0.02em;
+    color: var(--faint);
   }
   .eyebrow::before {
     content: "";
-    width: 20px;
-    height: 2px;
+    width: 6px;
+    height: 6px;
     border-radius: 1px;
     background: var(--accent);
   }
 
   .h-page {
     font-family: var(--font-display);
-    font-size: clamp(1.625rem, 2.6vw, 2.25rem);
+    font-size: clamp(1.625rem, 2.4vw, 2.125rem);
     font-weight: 600;
-    line-height: 1.12;
-    letter-spacing: -0.03em;
+    line-height: 1.15;
+    letter-spacing: -0.022em;
     color: var(--fg);
     overflow-wrap: anywhere;
   }
@@ -643,11 +568,99 @@ textarea {
     font-family: var(--font-mono);
     font-size: 12px;
     font-weight: 500;
-    letter-spacing: 0.08em;
+    letter-spacing: 0.06em;
     text-transform: uppercase;
     color: var(--faint);
   }
+
+  /* Keyboard key */
+  .kbd {
+    display: inline-grid;
+    place-items: center;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 4px;
+    border-radius: 4px;
+    border: 1px solid var(--line-strong);
+    border-bottom-width: 2px;
+    background: var(--surface);
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    line-height: 1;
+    color: var(--dim);
+  }
+
+  /* Floating layer: menus, popovers, palette */
+  .float {
+    background: var(--surface);
+    border-radius: 10px;
+    box-shadow: var(--shadow-float);
+  }
 }
+
+/* =========================================================
+   CODE VIEWER (components/code/CodeViewer.tsx)
+========================================================= */
+.code-viewer {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 20px;
+  font-variant-ligatures: none;
+  tab-size: 2;
+}
+.code-viewer[data-long] .code-row {
+  /* Long files only: off-screen rows skip layout and paint, so they stay cheap without a virtual list. */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 20px;
+}
+.code-row {
+  display: grid;
+  grid-template-columns: var(--gutter, 3.5rem) minmax(0, 1fr);
+}
+.code-row > .ln {
+  user-select: none;
+  padding-right: 14px;
+  text-align: right;
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+}
+.code-row > .tx {
+  white-space: pre;
+  padding-right: 16px;
+  color: var(--fg);
+}
+.code-row[data-hit="true"] {
+  background: var(--accent-soft);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+.code-row[data-hit="true"] > .ln {
+  color: var(--accent-text);
+  opacity: 1;
+}
+.code-row[data-dim="true"] > .tx { opacity: 0.55; }
+@media (prefers-reduced-motion: no-preference) {
+  .code-row[data-hit="true"] { animation: hit-in 520ms var(--ease-out) both; }
+}
+@keyframes hit-in {
+  from { background: transparent; box-shadow: inset 0 0 0 var(--accent); }
+}
+
+/* Panels sliding in from an edge */
+@media (prefers-reduced-motion: no-preference) {
+  .panel-in-right { animation: panel-right 240ms var(--ease-out) both; }
+  .panel-in-left { animation: panel-left 240ms var(--ease-out) both; }
+  .pop-in { animation: pop-in 160ms var(--ease-out) both; transform-origin: top center; }
+  .fade-in { animation: edge-fade 200ms var(--ease-out) both; }
+}
+@keyframes panel-right { from { opacity: 0; transform: translateX(16px); } }
+@keyframes panel-left { from { opacity: 0; transform: translateX(-16px); } }
+@keyframes pop-in { from { opacity: 0; transform: translateY(-4px) scale(0.98); } }
+
+/* Illustration linework animation: dashes travel along a path */
+@media (prefers-reduced-motion: no-preference) {
+  .flow-dash { stroke-dasharray: 3 5; animation: flow-dash 1.6s linear infinite; }
+}
+@keyframes flow-dash { to { stroke-dashoffset: -16; } }
 
 /* Anchored sections stop below the floating navigation bar. */
 section[id] { scroll-margin-top: 5.5rem; }

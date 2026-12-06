@@ -17,19 +17,19 @@ export function AuthCard({
 }) {
   return (
     <motion.div
-      initial={{ opacity: 0, y: 10 }}
+      initial={{ opacity: 0, y: 6 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.28, ease: [0.23, 1, 0.32, 1] }}
       className="w-full"
     >
-      <div className="mb-7">
+      <div className="mb-6">
         <h1 className="h-page">{title}</h1>
-        {subtitle && <p className="mt-2 text-dim">{subtitle}</p>}
+        {subtitle && <p className="mt-1.5 text-[14px] text-dim">{subtitle}</p>}
       </div>
 
-      <div className="rounded-lg border border-line bg-surface p-6 sm:p-7">{children}</div>
+      <div>{children}</div>
 
-      {footer && <p className="mt-6 text-sm text-dim">{footer}</p>}
+      {footer && <p className="mt-6 border-t border-line pt-5 text-[13.5px] text-dim">{footer}</p>}
     </motion.div>
   );
 }
