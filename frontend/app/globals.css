@@ -172,10 +172,11 @@ body {
   text-rendering: optimizeLegibility;
 }
 
+/* Headings fill the line they have; pretty only avoids a lone last word. */
 h1,
 h2,
 h3 {
-  text-wrap: balance;
+  text-wrap: pretty;
 }
 
 p {

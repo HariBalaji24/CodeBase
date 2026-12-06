@@ -18,7 +18,7 @@ export function Cta() {
           <h2 id="cta-title" className="h-page">
             Ask your first question.
           </h2>
-          <p className="mt-3 max-w-[48ch] text-[16px] leading-7 text-dim">Import a repository and every answer comes back with the files and lines it used.</p>
+          <p className="mt-3 text-[16px] leading-7 text-dim">Import a repository and every answer comes back with the files and lines it used.</p>
         </div>
         <div className="flex flex-col gap-3 sm:flex-row">
           <Link href={signedIn ? "/dashboard#import" : "/auth/signup"} className={button("primary", "lg")}>

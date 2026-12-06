@@ -278,7 +278,7 @@ export function EmptyConversation({ name, files, chunks, onAsk }: { name: string
       <h1 id="empty-title" className="h-page mt-2">
         What do you want to know about <span className="font-mono text-[0.82em] font-medium text-accent-text">{name}</span>?
       </h1>
-      <p className="mt-2 max-w-[60ch] text-[14.5px] leading-6 text-dim">
+      <p className="mt-2 text-[14.5px] leading-6 text-dim">
         Answers are written from code retrieved from this repository. Every claim carries a numbered source you can open beside the conversation.
       </p>
       <div className="mt-8 grid gap-6 sm:grid-cols-2">

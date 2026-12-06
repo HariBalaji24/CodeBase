@@ -521,7 +521,7 @@ function FirstRun() {
         <h2 id="first-title" className="text-[18px] font-semibold text-fg">
           Import your first repository
         </h2>
-        <p className="mt-1.5 max-w-[52ch] text-[14px] leading-6 text-dim">Small and medium repositories index in a minute or two. Larger ones take longer; you can leave and come back.</p>
+        <p className="mt-1.5 max-w-[80ch] text-[14px] leading-6 text-dim">Small and medium repositories index in a minute or two. Larger ones take longer; you can leave and come back.</p>
         <ol className="mt-6 space-y-4">
           {STEPS.map((s, i) => (
             <li key={s.title} className="flex gap-3.5">

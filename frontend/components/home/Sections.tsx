@@ -20,15 +20,15 @@ import { Reveal, container } from "./motion"
 
 function Row({ n, id, title, children, visual, flip = false }: { n: string; id: string; title: string; children: ReactNode; visual: ReactNode; flip?: boolean }) {
   return (
-    <div className="grid items-center gap-10 border-t border-line py-14 lg:grid-cols-12 lg:gap-12 lg:py-20">
-      <Reveal className={`lg:col-span-5 ${flip ? "lg:order-2 lg:col-start-8" : ""}`}>
+    <div className="grid items-center gap-10 border-t border-line py-14 lg:grid-cols-2 lg:gap-16 lg:py-20">
+      <Reveal className={flip ? "lg:order-2" : ""}>
         <p className="eyebrow">{n}</p>
-        <h3 id={id} className="mt-3 font-display text-[clamp(1.5rem,2.6vw,2rem)] font-semibold leading-[1.15] tracking-[-0.025em] text-fg text-balance">
+        <h3 id={id} className="mt-3 font-display text-[clamp(1.5rem,2.2vw,1.875rem)] font-semibold leading-[1.15] tracking-[-0.025em] text-fg">
           {title}
         </h3>
-        <div className="mt-4 max-w-[48ch] space-y-4 text-[16px] leading-7 text-dim">{children}</div>
+        <div className="mt-4 space-y-4 text-[16px] leading-7 text-dim">{children}</div>
       </Reveal>
-      <Reveal delay={0.08} className={`min-w-0 lg:col-span-7 ${flip ? "lg:order-1 lg:col-start-1" : ""}`}>
+      <Reveal delay={0.08} className={`min-w-0 ${flip ? "lg:order-1" : ""}`}>
         {visual}
       </Reveal>
     </div>
@@ -88,7 +88,7 @@ function DependencyPreview() {
         <GraphCanvas mode="impact" selected={selected} onSelect={setSelected} label="Impact of changing the selected file" />
       </div>
       <div className="flex flex-col gap-3 border-t border-line px-4 py-2.5 sm:flex-row sm:items-center sm:justify-between">
-        <p className="code text-[12px] text-dim" aria-live="polite">
+        <p className="code shrink-0 whitespace-nowrap text-[12px] text-dim" aria-live="polite">
           <span className="text-fg">{deps}</span> {deps === 1 ? "dependency" : "dependencies"}
           <span className="px-2 text-faint">·</span>
           <span style={{ color: "var(--sev-high)" }}>
@@ -128,7 +128,7 @@ export function ProductSections() {
   return (
     <section id="product" aria-labelledby="product-title" className="scroll-mt-16">
       <div className={container}>
-        <div className="max-w-[640px] pb-4">
+        <div className="pb-4">
           <p className="eyebrow">Product</p>
           <h2 id="product-title" className="h-page mt-3">
             From a URL to an answer you can check.
@@ -140,12 +140,12 @@ export function ProductSections() {
           <ImportForm />
         </Row>
 
-        <Row flip n="02 · Architecture" id="arch-title" title="See the layers before the details." visual={<ArchitectureIso className="w-full" />}>
+        <Row flip n="02 · Architecture" id="arch-title" title="See the layers first." visual={<ArchitectureIso className="w-full" />}>
           <p>Start with an overview question. The answer walks the code from routes to storage, and every claim points at the file that backs it.</p>
           <p>The file tree sits beside the conversation, so you can open any module without leaving the question.</p>
         </Row>
 
-        <Row n="03 · Ask" id="ask-title" title="Ask the way you would ask a teammate." visual={<RetrievalMap />}>
+        <Row n="03 · Ask" id="ask-title" title="Ask like you would ask a teammate." visual={<RetrievalMap />}>
           <p>Questions are matched by meaning and by keywords, so &ldquo;where do we check sessions&rdquo; finds <code className="code text-fg">verifySession</code> even when the words differ.</p>
           <p>Search mode returns the matching code directly. Agent mode can read files and follow references before it answers.</p>
         </Row>
@@ -155,7 +155,7 @@ export function ProductSections() {
           <p>If the retrieved code is not enough, the answer says what is missing instead of guessing.</p>
         </Row>
 
-        <Row n="05 · Dependencies" id="deps-title" title="Know what breaks before you change it." visual={<DependencyPreview />}>
+        <Row n="05 · Dependencies" id="deps-title" title="See what a change will break." visual={<DependencyPreview />}>
           <p>Pick a file and see everything that imports it, directly or through other files, grouped by how many hops away it is.</p>
           <p>
             <Link href={status === "authenticated" ? "/dashboard" : "/auth/signup"} className="link-draw font-medium text-fg">

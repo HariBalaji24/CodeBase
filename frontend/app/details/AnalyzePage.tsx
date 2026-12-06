@@ -151,7 +151,7 @@ export const AnalyzePage = () => {
               <h1 className="h-page mt-1">
                 {fullName}
               </h1>
-              <p className="mt-1.5 max-w-2xl text-[14.5px] leading-6 text-dim">
+              <p className="mt-1.5 text-[14.5px] leading-6 text-dim">
                 {response.description || "No description provided for this repository."}
               </p>
               <ul className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-faint">
@@ -185,8 +185,8 @@ export const AnalyzePage = () => {
             <h2 id="pipeline-title" className="text-[15px] font-semibold text-fg">
               What indexing does
             </h2>
-            <div className="mt-4 grid items-start gap-6 rounded-lg border border-line bg-surface p-5 sm:grid-cols-[180px_minmax(0,1fr)]">
-              <ImportIllustration className="w-full" />
+            <div className="mt-4 grid items-start gap-6 rounded-lg border border-line bg-surface p-5 lg:grid-cols-[120px_minmax(0,1fr)]">
+              <ImportIllustration className="w-28 lg:w-full" />
               <ol className="space-y-2.5">
                 {STAGE_ORDER.map((key, i) => (
                   <li key={key} className="grid grid-cols-[20px_72px_minmax(0,1fr)] items-baseline gap-2 text-[13.5px] max-sm:grid-cols-[20px_minmax(0,1fr)]">

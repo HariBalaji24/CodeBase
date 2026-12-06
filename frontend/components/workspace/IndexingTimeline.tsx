@@ -92,7 +92,7 @@ export function IndexingTimeline({
           <h1 id="indexing-title" className="h-page mt-1.5">
             {failure ? failure.title : waiting ? "Waiting for a worker" : "Indexing the repository"}
           </h1>
-          <p className="mt-2 max-w-[56ch] text-[14.5px] leading-6 text-dim">
+          <p className="mt-2 text-[14.5px] leading-6 text-dim">
             {failure
               ? failure.hint
               : "This runs in the background. You can leave this page and come back; questions open as soon as the index is saved."}

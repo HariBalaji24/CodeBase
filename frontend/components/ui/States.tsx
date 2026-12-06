@@ -19,7 +19,7 @@ export function EmptyState({
   return (
     <div role={tone === "error" ? "alert" : undefined} className={`flex flex-col items-start gap-4 sm:flex-row sm:items-center sm:gap-8 ${className}`}>
       {art && <div className="w-36 shrink-0 sm:w-40">{art}</div>}
-      <div className="min-w-0 max-w-[52ch]">
+      <div className="min-w-0 max-w-[72ch]">
         <h2 className={`text-[15px] font-semibold ${tone === "error" ? "text-fg" : "text-fg"}`}>{title}</h2>
         {children && <div className="mt-1.5 text-[14px] leading-6 text-dim">{children}</div>}
         {actions && <div className="mt-4 flex flex-wrap items-center gap-2">{actions}</div>}

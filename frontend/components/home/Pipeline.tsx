@@ -170,7 +170,7 @@ export function Pipeline() {
             Stage {active + 1} of 5
           </p>
           <h3 className="mt-1.5 text-[19px] font-semibold tracking-[-0.01em] text-fg">{s.title}</h3>
-          <p className="mt-2 max-w-[60ch] text-[15px] leading-7 text-dim">{s.body}</p>
+          <p className="mt-2 text-[15px] leading-7 text-dim">{s.body}</p>
         </div>
         <div key={`${s.key}-seen`} className="fade-in border-line md:border-l md:pl-6">
           <p className="font-mono text-[11.5px] text-faint">What you see</p>

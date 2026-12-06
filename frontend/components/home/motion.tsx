@@ -60,10 +60,10 @@ export function SectionHeading({ id, label, title, lead, className = "", center 
   return (
     <Reveal className={`${center ? "mx-auto flex flex-col items-center text-center" : ""} ${className}`}>
       <p className="eyebrow">{label}</p>
-      <h2 id={id} className="h-page mt-3 text-balance">
+      <h2 id={id} className="h-page mt-3">
         {title}
       </h2>
-      {lead && <p className="mt-4 max-w-[64ch] text-[17px] leading-7 text-dim">{lead}</p>}
+      {lead && <p className="mt-4 max-w-[90ch] text-[17px] leading-7 text-dim">{lead}</p>}
     </Reveal>
   )
 }

@@ -18,7 +18,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
       <aside aria-hidden className="relative hidden flex-col justify-center border-l border-line bg-sidebar px-12 lg:flex">
         <div className="mx-auto w-full max-w-[460px]">
           <CitationDiagram className="w-full" />
-          <p className="mt-8 max-w-[38ch] text-[15px] leading-7 text-dim">
+          <p className="mt-8 max-w-[52ch] text-[15px] leading-7 text-dim">
             Every answer is built from code retrieved from the repository, and every claim points at the lines it came from.
           </p>
         </div>

@@ -7,7 +7,7 @@ export function HowItWorks() {
   return (
     <section id="how-it-works" aria-labelledby="how-title" className="scroll-mt-16 border-t border-line bg-sidebar py-20 lg:py-24">
       <div className={container}>
-        <Reveal className="max-w-[640px]">
+        <Reveal>
           <p className="eyebrow">How it works</p>
           <h2 id="how-title" className="h-page mt-3">
             Five steps from GitHub to a cited answer.

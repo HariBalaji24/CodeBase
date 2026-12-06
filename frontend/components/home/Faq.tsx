@@ -59,7 +59,7 @@ export function Faq() {
                 </h3>
                 <div id={`faq-${i}`} className="disclosure" data-open={isOpen} inert={!isOpen}>
                   <div>
-                    <p className="max-w-[62ch] pb-5 text-[15px] leading-7 text-dim">{item.a}</p>
+                    <p className="max-w-[80ch] pb-5 text-[15px] leading-7 text-dim">{item.a}</p>
                   </div>
                 </div>
               </li>
